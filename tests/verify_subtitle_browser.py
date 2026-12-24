@@ -99,7 +99,7 @@ with sync_playwright() as p:
                     assert geometry['width'] >= 44 and geometry['height'] >= 44, geometry
                     assert geometry['summaryTop'] <= geometry['top'] and geometry['bottom'] <= geometry['summaryBottom'], geometry
                     assert geometry['border'] == '0px' and geometry['background'] == 'rgba(0, 0, 0, 0)' and geometry['shadow'] == 'none', geometry
-                    assert geometry['label'] == '自動', geometry
+                    assert geometry['label'] == ('手動' if global_mode=='manual' else '自動'), geometry
                     assert max(geometry['overflow']) <= 1, geometry
                     assert c.locator('button.resume').count() == int(global_mode=='auto' and hold=='on')
                     measurements.append({'theme':theme,'width':width,'layout':layout,'mode':global_mode,'hold':hold,**{('toggle_width' if key=='width' else key):value for key,value in geometry.items()}})

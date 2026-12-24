@@ -225,6 +225,7 @@ test('global mode waits for authoritative response and blocks resume under globa
   assert.match(el.renderFan(el.config.items[0]),/全域手動/);
   assert.doesNotMatch(el.renderFan(el.config.items[0]),/threshold-high/);
   assert.match(el.shadowRoot.innerHTML,/role="switch"[^>]*aria-checked="false"/);
+  assert.match(el.shadowRoot.innerHTML,/<span>手動<\/span><span class="switch-track"/);
 });
 
 test('global manual hides Resume while pending mode changes retain authoritative holds', async () => {
@@ -236,8 +237,10 @@ test('global manual hides Resume while pending mode changes retain authoritative
   assert.ok(html.indexOf('class="limit-pair"')<html.indexOf('class="mode-switch"'));
   const pending=el.setControlMode('manual');assert.match(el.renderFan(el.config.items[0]),/class="resume"/);
   finish({...held,control_mode:'manual'});await pending;assert.doesNotMatch(el.renderFan(el.config.items[0]),/class="resume"/);
+  assert.match(el.shadowRoot.innerHTML,/<span>手動<\/span><span class="switch-track"/);
   const auto=el.setControlMode('auto');assert.doesNotMatch(el.renderFan(el.config.items[0]),/class="resume"/);
   finish(held);await auto;assert.match(el.renderFan(el.config.items[0]),/class="resume"/);
+  assert.match(el.shadowRoot.innerHTML,/<span>自動<\/span><span class="switch-track"/);
 });
 
 test('editor choices are owned configured devices, stable identity and no binding UI', async () => {
@@ -268,8 +271,8 @@ test('unregistered literal YAML output displays safely but cannot dispatch', asy
   assert.match(el.shadowRoot.innerHTML,/禁止控制/);await el.manual('fan.a','on');assert.equal(writes,0);
 });
 
-test('loaded custom elements expose readable 0.7.0 build marker', () => {
-  const {Card,Editor}=setup();assert.equal(Card.buildVersion,'0.7.0');assert.equal(Editor.buildVersion,'0.7.0');
+test('loaded custom elements expose readable 0.7.1 build marker', () => {
+  const {Card,Editor}=setup();assert.equal(Card.buildVersion,'0.7.1');assert.equal(Editor.buildVersion,'0.7.1');
 });
 test('subtitle text round trips editor config immediately and explicit empty hides legacy tagline', async () => {
   const {Card,Editor}=setup(),el=new Editor();el.setConfig(config);el.hass=groupHass();await flush();

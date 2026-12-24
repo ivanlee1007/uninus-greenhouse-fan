@@ -1,4 +1,4 @@
-# UNiNUS Greenhouse Fan 0.7.0
+# UNiNUS Greenhouse Fan 0.7.1
 
 ## Threshold gauges (0.7.0, replaces the approved-A sliders)
 
@@ -236,7 +236,7 @@ policy Save to atomically change four thresholds.
 
 ## Dashboard: display-only editor
 
-1. Add the **UNiNUS Greenhouse Fan** card. The integration serves/registers its bundled module in storage-resource mode. YAML-managed resources need `/uninus_greenhouse_fan/card.js?v=0.7.0` manually as a module.
+1. Add the **UNiNUS Greenhouse Fan** card. The integration serves/registers its bundled module in storage-resource mode. YAML-managed resources need `/uninus_greenhouse_fan/card.js?v=0.7.1` manually as a module.
 2. A unique loaded group resolves automatically. With several groups choose the friendly **control group** dropdown **in the card editor only**, then Save. The displayed runtime card never shows a group selector. Missing, multiple, unloaded and query-failed groups show noninteractive guidance to edit the card or open Settings; saved missing/unloaded references are never silently switched.
 3. Add display items and select from **only this group's configured devices**. Configured offline devices are included and marked offline. No arbitrary output picker is offered for device selection (the display-only subtitle picker below accepts any domain). If none exists, follow the integration settings link and Add device, then refresh.
 4. Set display names/order, card title and subtitle, theme and automatic/one/two-column layout. Dashboard **Save** persists only view settings. There are **no sensor fields, Apply, Discard, revision fields or backend writes** in this editor. Removing a display item neither deletes the device nor actuates it.
@@ -250,7 +250,7 @@ After updating resources, hard-refresh/reopen all dashboard tabs: a previously r
 
 ## Display-only subtitle (introduced in 0.3.1)
 
-The global switch is pinned to the **right** of the existing threshold strip: visible label **自動**, then a conventional switch track. Its outer button is transparent with no border/capsule. Threshold pairs wrap on the left at narrow widths; the toggle stays in that row with a 44px hit target. Global Manual renders **no individual Resume button**. Only individual on/off holds under global Auto show Resume; pending switches keep the previous authoritative mode until success.
+The global switch is pinned to the **right** of the existing threshold strip: visible label shows the **current mode** (**自動**, or **手動** while Manual), then a conventional switch track. Its outer button is transparent with no border/capsule. Threshold pairs wrap on the left at narrow widths; the toggle stays in that row with a 44px hit target. Global Manual renders **no individual Resume button**. Only individual on/off holds under global Auto show Resume; pending switches keep the previous authoritative mode until success.
 
 The card editor offers **文字 / 實體** subtitle sources, with immediate escaped preview. Dashboard **Save** retains config and **Cancel** makes no backend writes. Old YAML keeps `各區獨立感測 · 同群組共用門檻` until a subtitle is supplied; explicit empty text or an empty entity hides the subtitle.
 
