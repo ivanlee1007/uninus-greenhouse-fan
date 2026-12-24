@@ -1,4 +1,4 @@
-/* UNiNUS Greenhouse Fan 0.6.3 — Integration-owned devices; display-only editor. */
+/* UNiNUS Greenhouse Fan 0.7.0 — Integration-owned devices; display-only editor. */
 (() => {
   'use strict';
   const PREFIX = 'uninus_greenhouse_fan/';
@@ -37,9 +37,10 @@
   const thresholdKeys=['temperature_on','temperature_off','humidity_on','humidity_off'];
   const thresholdValues=p=>Object.fromEntries(thresholdKeys.map(k=>[k,p?.[k]]));
   const thresholdValidation=p=>thresholdKeys.some(k=>typeof p?.[k]!=='number'||!Number.isFinite(p[k]))?'門檻必須是有效數字；請取消並重新讀取。':p.temperature_off>p.temperature_on||p.humidity_off>p.humidity_on?'停止下限不可高於啟動上限，請調整後再儲存。':p.temperature_off < -20 || p.temperature_on>80 || p.humidity_off<0 || p.humidity_on>100?'門檻超出有效範圍（溫度 −20～80 °C、濕度 0～100 %），請檢查。':'';
+  const gaugePct=(sc,value)=>Number.isFinite(value)?Math.max(0,Math.min(100,(value-sc.min)/(sc.max-sc.min)*100)):0;
   const styles = `<style>
-    :host{display:block;min-width:0;--bg:#10171b;--surface:#1c282e;--inner:#142027;--text:#eef3f2;--muted:#b8c8c5;--border:#35444b;--accent:#f4cf5a;--good:#8cdbb3;--danger:#ffada5;color:var(--text);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    :host([data-theme="light"]){--bg:#edf2ef;--surface:#fff;--inner:#e6eee9;--text:#21312e;--muted:#4f605b;--border:#c6d3cb;--accent:#155f55;--good:#16633d;--danger:#a83220}
+    :host{display:block;min-width:0;--bg:#10171b;--surface:#1c282e;--inner:#142027;--text:#eef3f2;--muted:#b8c8c5;--border:#35444b;--accent:#f4cf5a;--good:#8cdbb3;--danger:#ffada5;--gauge-green:#3e9668;--gauge-amber:#c2913c;--gauge-red:#a65751;--gauge-a:62%;--gauge-a2:68%;color:var(--text);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    :host([data-theme="light"]){--bg:#edf2ef;--surface:#fff;--inner:#e6eee9;--text:#21312e;--muted:#4f605b;--border:#c6d3cb;--accent:#155f55;--good:#16633d;--danger:#a83220;--gauge-green:#37946a;--gauge-amber:#b07d1a;--gauge-red:#c05248;--gauge-a:52%;--gauge-a2:58%}
     *{box-sizing:border-box}button,input,select{font:inherit;color:var(--text);background:var(--inner);border:1px solid var(--border);border-radius:8px}button{min-height:44px;padding:7px 11px;cursor:pointer;font-weight:650}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,ha-entity-picker:focus-visible{outline:2px solid var(--accent);outline-offset:2px}input,select{width:100%;min-height:44px;padding:8px 10px}h2,h3,p{margin:0}small{color:var(--muted)}
     .card{container-type:inline-size;min-width:0;background:radial-gradient(circle at 8% -8%,#617d8120,transparent 38%),var(--bg);border:1px solid var(--border);border-radius:22px;padding:16px;box-shadow:0 14px 35px #0003}.header>div{min-width:0}.sub{overflow-wrap:anywhere}.header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}.brand{font-size:10px;letter-spacing:.18em;color:var(--accent);font-weight:800;margin-bottom:5px}.header h2{font-size:23px}.sub{font-size:12px;color:var(--muted);margin-top:4px}.summary{color:var(--accent);font-size:12px;white-space:nowrap;border:1px solid var(--border);border-radius:20px;padding:7px 10px}
     .workspace{display:flex;flex-direction:column;gap:8px;min-width:0}.global{width:100%;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--surface)}.global summary{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;min-height:48px;padding:4px 10px;cursor:pointer}.limit-pair{display:flex;align-items:baseline;gap:9px;flex:1 1 135px;min-width:0}.limit-pair span{color:var(--muted)}.limit-pair b{font-size:15px;white-space:nowrap}.global-body{border-top:1px solid var(--border);padding:12px 14px;display:grid;grid-template-columns:1fr 2fr;gap:8px 16px}.global-body p{font-size:11px}.global-body strong{color:var(--accent)}
@@ -49,7 +50,7 @@
     .live-status{margin-left:auto;text-align:right;min-width:0;display:grid;justify-items:end;gap:9px}.live-line{width:100%;text-align:right}.live-line span,.live-line strong{display:block}.live-line span{color:var(--muted);font-size:11px}.live-line strong{font-size:21px}.device-details{min-height:48px;margin:6px 0 6px}.mode-row{font-size:11px}.reason{color:var(--muted);font-size:11px;margin-top:4px;min-height:2em}.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:auto}.controls button.resume{grid-column:1/-1}.controls button.selected{border-color:var(--accent);color:var(--accent)}.card-note{margin-top:10px;font-size:11px;color:var(--muted)}.status{color:var(--danger);margin:8px 0}
     .editor{background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:16px}.editor h2{font-size:17px;margin-bottom:12px}.editor p{color:var(--muted);margin:8px 0}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.field{min-width:0}.field.wide{grid-column:1/-1}.field label{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}.field ha-entity-picker{display:block;min-width:0}.field label.details-option{display:flex;align-items:center;gap:8px;min-height:44px}.details-option input{width:20px;min-height:20px;flex:0 0 20px;margin:0}.slot{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);margin:12px 0}.slot-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.slot-actions{display:flex;gap:5px}.slot-actions button{min-width:40px}.feedback{color:var(--good)!important}.feedback.failure{color:var(--danger)!important}.notice{border:1px solid var(--border);border-radius:8px;padding:9px;margin:12px 0}.editor-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
     @container(max-width:630px){.layout-2 .fan-item{padding:8px}.layout-2 .device-title{flex-wrap:wrap;gap:3px}.layout-2 .device-title h3{width:100%;font-size:13px}.layout-2 .device-hero{flex-direction:column;gap:4px}.layout-2 .live-status{margin:0;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;justify-items:stretch}.layout-2 .live-line{text-align:center}.layout-2 .live-line strong{font-size:16px;white-space:nowrap}.layout-2 .live-line span{font-size:10px}.layout-2 .controls{gap:4px}.layout-2 .controls button{padding:6px 2px;font-size:11px;min-width:0;min-height:44px}.layout-2 .reason{overflow-wrap:anywhere}.layout-2 .mode-row{overflow-wrap:anywhere}}@container(max-width:370px){.card{padding:13px}.header h2{font-size:17px}.global summary{gap:6px}.limit-pair{flex-basis:100%;justify-content:space-between}.limit-pair b{font-size:13px}.device-hero{gap:6px}.scene{width:80px;height:80px}.fan-machine{transform:scale(.82)}.live-line strong{font-size:17px}}@media(max-width:450px){.fields{grid-template-columns:1fr}.global-body{grid-template-columns:1fr}}
-    .threshold-demo{grid-column:1/-1;min-width:0}.threshold-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.threshold-group{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--inner)}.threshold-group h3{font-size:13px;margin:0 0 8px}.slider-row{display:grid;grid-template-columns:64px minmax(0,1fr) 70px;align-items:center;gap:8px;margin:7px 0}.slider-row label{font-size:12px;color:var(--muted)}.slider-row input[type=range]{padding:0;min-height:30px;accent-color:var(--accent);width:100%;border:0;background:transparent;cursor:pointer}.slider-row output{font-size:13px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}.help{font-size:11px;color:var(--muted);margin-top:6px}.threshold-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}.threshold-actions .notice-text{font-size:11px;color:var(--muted);margin-right:auto}.threshold-actions button{min-height:44px;font-size:12px;padding:6px 12px}.threshold-actions button.save{background:var(--accent);color:var(--bg);border-color:var(--accent)}.validation{font-size:12px;color:var(--danger);margin:5px 0}@container(max-width:520px){.threshold-grid{grid-template-columns:1fr}.slider-row{grid-template-columns:64px minmax(0,1fr) 65px}}
+    .threshold-demo{grid-column:1/-1;min-width:0}.threshold-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.threshold-group{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--inner)}.threshold-group h3{font-size:13px;margin:0 0 8px}.dirty-pill{display:inline-block;font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}.dirty-pill[hidden]{display:none}.gauge-wrap{position:relative;height:56px;margin:4px 0 2px;-webkit-user-select:none;user-select:none;touch-action:none}.gauge{position:absolute;left:0;right:0;top:24px;height:10px;border-radius:5px;box-shadow:inset 0 1px 2px rgba(0,0,0,.25);background:color-mix(in srgb,var(--text) 8%,transparent)}.gchip{position:absolute;top:0;transform:translateX(var(--chip-shift,-50%));font-size:11px;font-weight:700;white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none;z-index:4;border:1px solid var(--border);transition:transform .18s cubic-bezier(.34,1.5,.64,1),box-shadow .18s;font-variant-numeric:tabular-nums}.gchip.off{color:var(--gauge-green)}.gchip.on{color:var(--gauge-red)}.gchip.live{transform:translateX(var(--chip-shift,-50%)) scale(1.18);font-weight:800}.gchip.off.live{box-shadow:0 3px 12px color-mix(in srgb,var(--gauge-green) 45%,transparent)}.gchip.on.live{box-shadow:0 3px 12px color-mix(in srgb,var(--gauge-red) 45%,transparent)}.grip{position:absolute;top:7px;width:28px;height:44px;margin-left:-14px;z-index:3;touch-action:none;background:transparent;border:0;box-shadow:none;cursor:default}.grip:before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:8px;height:32px;border-radius:4px;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}.grip.off:before{background:var(--gauge-green)}.grip.on:before{background:var(--gauge-red)}.grip:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:12px;border-radius:1px;background:rgba(255,255,255,.85);pointer-events:none}.grip.draggable{cursor:grab}.grip.draggable:active{cursor:grabbing}.grip.draggable:active:before{filter:brightness(1.12)}.grip.draggable:focus-visible:before{outline:2px solid var(--accent);outline-offset:2px}.grip[aria-disabled="true"]:before,.grip[aria-disabled="true"]:after{opacity:.55}.g-edge{position:absolute;top:40px;left:0;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}.g-edge.max{left:auto;right:0}.zone-legend{font-size:11px;color:var(--muted);margin:2px 0 0}.zone-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}.zone-legend i:first-child{margin-left:0}.zone-legend .zg{background:var(--gauge-green)}.zone-legend .za{background:var(--gauge-amber)}.zone-legend .zr{background:var(--gauge-red)}.help{font-size:11px;color:var(--muted);margin-top:6px}.threshold-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}.threshold-actions .notice-text{font-size:11px;color:var(--muted);margin-right:auto}.threshold-actions button{min-height:44px;font-size:12px;padding:6px 12px}.threshold-actions button.save{background:var(--accent);color:var(--bg);border-color:var(--accent)}.validation{font-size:12px;color:var(--danger);margin:5px 0}@container(max-width:520px){.threshold-grid{grid-template-columns:1fr}}
     /* Opt-in only; hero-local units size the whole animation, not the rotor. */
     .readings-right .device-hero{container-type:inline-size;flex-direction:row;gap:4px;min-height:0}.readings-right .scene{width:clamp(40px,30cqw,96px);height:auto;aspect-ratio:1;flex:0 0 auto}.readings-right .fan-machine{width:100%;height:100%;transform:none;border-width:clamp(3px,2.2cqw,7px)}.readings-right .fan-wheel{inset:10%;border-width:2px}.readings-right .hub{width:22%;height:22%;border-width:1px}.readings-right .live-status{margin:0 0 0 auto;width:max-content;flex:0 0 auto;grid-template-columns:1fr;gap:4px;justify-items:end}.readings-right .live-line{text-align:right}.readings-right .live-line span{font-size:10px}.readings-right .live-line strong{font-size:clamp(13px,9cqw,21px);white-space:nowrap}
     /* Named card query stays stable through hero/field containment. Opt-in only. */
@@ -115,7 +116,7 @@
   };
 
   class GroupClient extends HTMLElement {
-    static get buildVersion(){return '0.6.3'}
+    static get buildVersion(){return '0.7.0'}
     constructor() {
       super();this.groups=null;this.resolvedId='';this.epoch=0;this.request=0;this.loading=false;this.detached=false;this.error='';
     }
@@ -172,11 +173,12 @@
     constructor() {
       super();this.attachShadow({mode:'open'});this.snapshot=null;this.expanded=false;this.busy='';this.error='';this.request=0;
       this.shadowRoot.addEventListener('toggle',e=>{if(e.target===this.shadowRoot.querySelector('details.global'))this.expanded=e.target.open},true);
-      this.thresholdDraft=null;this.policyError='';this.policyNotice='';
-      this.shadowRoot.addEventListener('input',e=>{
-        const key=e.target.dataset?.threshold;
-        if(key && e.target===this.shadowRoot.querySelector(`[data-threshold="${key}"]`))this.editThreshold(key,Number(e.target.value));
-      });
+      this.thresholdDraft=null;this.policyError='';this.policyNotice='';this.gaugeDrag=null;
+      this.shadowRoot.addEventListener('pointerdown',e=>this.onGaugePointerDown(e));
+      this.shadowRoot.addEventListener('pointermove',e=>this.onGaugePointerMove(e));
+      this.shadowRoot.addEventListener('pointerup',e=>this.onGaugePointerUp(e));
+      this.shadowRoot.addEventListener('pointercancel',e=>this.onGaugePointerUp(e));
+      this.shadowRoot.addEventListener('keydown',e=>this.onGaugeKeyDown(e));
 
       this.shadowRoot.addEventListener('click',e=>{
         if(e.target.closest?.('[data-save]')){this.saveThresholds();return}
@@ -197,11 +199,27 @@
     invalidate(){super.invalidate();this.thresholdDraft=null;this.policyError='';this.policyNotice=''}
     canEditThresholds(){return !this.detached && !this.operation && !!this.resolvedId && this.snapshot?.entry_id===this.resolvedId && this.hass?.user?.is_admin===true && Number.isInteger(this.snapshot?.policy_revision)}
     thresholdStale(){return !!this.thresholdDraft && (this.thresholdDraft.id!==this.resolvedId || this.thresholdDraft.revision!==this.snapshot?.policy_revision)}
-    editThreshold(key,value){
+    editThreshold(key,value,crossClamp){
       if(!thresholdKeys.includes(key)||!this.canEditThresholds())return;
       if(!this.thresholdDraft)this.thresholdDraft={id:this.resolvedId,revision:this.snapshot.policy_revision,values:thresholdValues(this.snapshot.policy)};
+      if(crossClamp){
+        const metric=key.startsWith('temperature')?'temperature':'humidity';
+        const sc=this.thresholdScale(metric),other=this.thresholdDraft.values[metric+(key.endsWith('_off')?'_on':'_off')];
+        const valid=metric==='temperature'?[-20,80]:[0,100];
+        value=Math.round(value);
+        value=Math.max(sc.min,Math.min(sc.max,value));
+        if(Number.isFinite(other)){const bound=key.endsWith('_off')?Math.floor(other):Math.ceil(other);value=key.endsWith('_off')?Math.min(value,bound):Math.max(value,bound);}
+        value=Math.max(valid[0],Math.min(valid[1],value));
+      }
       this.thresholdDraft.values[key]=Number.isFinite(value)?Math.round(value):value;this.policyError='';this.policyNotice='';this.updateThresholdControls();
     }
+    thresholdScale(metric){
+      let min=0,max=metric==='temperature'?50:100;
+      const saved=this.snapshot?.policy;
+      if(metric==='temperature'&&saved&&!thresholdValidation(saved)){min=Math.floor(Math.min(min,saved.temperature_off));max=Math.ceil(Math.max(max,saved.temperature_on))}
+      return {min,max};
+    }
+    thresholdEffective(key){const d=this.thresholdDraft;return d?d.values[key]:this.snapshot?.policy?.[key]}
     cancelThresholds(){
       if(this.operation)return;
       this.thresholdDraft=null;this.policyError='';this.policyNotice='已取消修改；重新讀取已儲存門檻。';this.render();this.load();
@@ -223,24 +241,41 @@
       finally{if(!this.detached && this.operation===operation && this.epoch===operation.epoch){this.operation=null;this.render()}}
     }
     thresholdMarkup(){
-      const p=this.thresholdDraft?.values||this.snapshot?.policy||{},valid=!thresholdValidation(p);
-      const metrics=[['temperature','溫度','°C',0,50],['humidity','濕度','%',0,100]];
-      return `<section class="threshold-demo variant-a"><div class="threshold-grid">${metrics.map(([k,name,unit,min,max])=>{
-        // Whole-number tick anchors; retain untouched saved fractional values.
-        const saved=this.snapshot?.policy;
-        if(k==='temperature' && !thresholdValidation(saved)){min=Math.floor(Math.min(min,saved.temperature_off));max=Math.ceil(Math.max(max,saved.temperature_on))}
-        return `<section class="threshold-group"><h3>${name}控制門檻</h3>${['on','off'].map(side=>{const key=k+'_'+side;return `<div class="slider-row"><label for="${key}">${side==='on'?'啟動上限':'停止下限'}</label><input id="${key}" aria-label="${name}${side==='on'?'啟動上限':'停止下限'}" type="range" min="${min}" max="${max}" step="1" value="${Number.isFinite(p[key])?p[key]:min}" data-threshold="${key}" ${this.canEditThresholds() && valid?'':'disabled'}><output for="${key}">${Number.isFinite(p[key])?String(p[key]):'—'} ${unit}</output></div>`}).join('')}<p class="help">${name}：超過上限可啟動；降至下限才允許停止。<span data-range-help="${k}"></span></p></section>`}).join('')}</div><p class="validation" hidden></p><div class="threshold-actions"><span class="notice-text" role="status"></span><button data-cancel disabled>取消修改</button><button class="save" data-save disabled>儲存門檻</button></div><p class="help" data-duration-help>啟動：溫度或濕度超過上限，持續 ${escape(this.snapshot?.policy?.duration_seconds ?? '—')} 秒。停止：兩者皆降至下限，持續相同秒數。</p></section>`;
+      const p=this.thresholdDraft?.values||this.snapshot?.policy||{},editable=this.canEditThresholds()&&!thresholdValidation(this.snapshot?.policy);
+      const metrics=[['temperature','溫度','°C'],['humidity','濕度','%']];
+      return `<section class="threshold-demo variant-a"><div class="threshold-grid">${metrics.map(([k,name,unit])=>{
+        const sc=this.thresholdScale(k);
+        const grip=side=>{const key=k+'_'+side,label=side==='on'?'啟動上限':'停止下限';return `<div class="grip ${side}${editable?' draggable':''}" data-grip="${k}:${side}" data-threshold="${key}" id="${key}" role="slider" tabindex="${editable?0:-1}" aria-label="${name}${label}" aria-valuemin="${sc.min}" aria-valuemax="${sc.max}"${Number.isFinite(p[key])?` aria-valuenow="${p[key]}"`:''}${editable?'':' aria-disabled="true"'}></div>`};
+        const chip=side=>{const value=p[k+'_'+side];return `<span class="gchip ${side}" data-chip="${k}:${side}">${Number.isFinite(value)?`${value} ${side==='off'?'停止':'啟動'}`:'—'}</span>`};
+        return `<section class="threshold-group" data-group="${k}"><h3>${name}控制門檻（${unit}）<span class="dirty-pill" data-dirty="${k}" hidden>未儲存</span></h3><div class="gauge-wrap" data-wrap="${k}"><div class="gauge" data-band="${k}"></div>${chip('off')}${chip('on')}${grip('off')}${grip('on')}<span class="g-edge">${sc.min}</span><span class="g-edge max">${sc.max}</span></div><p class="help">${name}：超過上限可啟動；降至下限才允許停止。<span data-range-help="${k}"></span></p></section>`;
+      }).join('')}</div><p class="zone-legend">色帶：<i class="zg"></i>低於停止下限<i class="za"></i>遲滯區（維持）<i class="zr"></i>高於啟動上限（需啟動）</p><p class="validation" hidden></p><div class="threshold-actions"><span class="notice-text" role="status"></span><button data-cancel disabled>取消修改</button><button class="save" data-save disabled>儲存門檻</button></div><p class="help" data-duration-help>啟動：溫度或濕度超過上限，持續 ${escape(this.snapshot?.policy?.duration_seconds ?? '—')} 秒。停止：兩者皆降至下限，持續相同秒數。</p></section>`;
     }
     updateThresholdControls(){
       const root=this.shadowRoot,p=this.thresholdDraft?.values||this.snapshot?.policy||{};
       const validation=!this.snapshot?.policy?'':this.thresholdStale()?'門檻已由其他介面修改；請取消草稿並重新讀取後調整。':this.policyError || thresholdValidation(p);
-      for(const key of thresholdKeys){const input=root.querySelector(`[data-threshold="${key}"]`);if(!input)continue;
-        const kind=key.startsWith('temperature')?'temperature':'humidity',nativeValid=!thresholdValidation(this.snapshot?.policy);
-        input.min=kind==='temperature' && nativeValid?Math.floor(Math.min(0,this.snapshot.policy.temperature_off)):0;
-        input.max=kind==='temperature' && nativeValid?Math.ceil(Math.max(50,this.snapshot.policy.temperature_on)):100;
-        if(Number.isFinite(p[key]) && Number(input.value)!==p[key])input.value=p[key];
-        const disabled=!this.canEditThresholds() || !nativeValid;if(input.disabled!==disabled)input.disabled=disabled;
-        input.nextElementSibling.textContent=Number.isFinite(p[key])?String(p[key])+(kind==='temperature'?' °C':' %'):'—';
+      const nativeValid=!thresholdValidation(this.snapshot?.policy),editable=this.canEditThresholds()&&nativeValid;
+      for(const k of ['temperature','humidity']){
+        const sc=this.thresholdScale(k),off=p[k+'_off'],on=p[k+'_on'],po=gaugePct(sc,off),pc=gaugePct(sc,on);
+        const wrap=root.querySelector(`[data-wrap="${k}"]`);if(!wrap)continue;
+        const band=wrap.querySelector(`[data-band="${k}"]`);
+        if(band)band.style.background=`linear-gradient(90deg,color-mix(in srgb,var(--gauge-green) var(--gauge-a),transparent) 0%,color-mix(in srgb,var(--gauge-green) var(--gauge-a),transparent) ${po}%,color-mix(in srgb,var(--gauge-amber) var(--gauge-a2),transparent) ${po}%,color-mix(in srgb,var(--gauge-amber) var(--gauge-a2),transparent) ${pc}%,color-mix(in srgb,var(--gauge-red) var(--gauge-a),transparent) ${pc}%,color-mix(in srgb,var(--gauge-red) var(--gauge-a),transparent) 100%)`;
+        const equal=Number.isFinite(off)&&Number.isFinite(on)&&off===on;
+        for(const side of ['off','on']){
+          const key=k+'_'+side,value=p[key],pct=gaugePct(sc,value);
+          const grip=wrap.querySelector(`[data-grip="${k}:${side}"]`);
+          if(grip){grip.style.left=pct+'%';if(Number.isFinite(value))grip.setAttribute('aria-valuenow',value);else grip.removeAttribute('aria-valuenow');grip.setAttribute('aria-valuemin',sc.min);grip.setAttribute('aria-valuemax',sc.max);grip.setAttribute('aria-disabled',String(!editable));grip.tabIndex=editable?0:-1;grip.classList.toggle('draggable',editable);}
+          const chip=wrap.querySelector(`[data-chip="${k}:${side}"]`);
+          if(chip){
+            chip.textContent=Number.isFinite(value)?`${value} ${side==='off'?'停止':'啟動'}`:'—';
+            const W=wrap.clientWidth||0,w=chip.offsetWidth||0;
+            const ax=equal?Math.max(0,Math.min(W,pct/100*W+(side==='off'?-34:34))):pct/100*W;
+            chip.style.left=equal?ax+'px':pct+'%';
+            chip.style.setProperty('--chip-shift',ax+w/2>W?'-100%':ax-w/2<0?'0%':'-50%');
+          }
+        }
+        const edges=wrap.querySelectorAll('.g-edge');if(edges[0])edges[0].textContent=sc.min;if(edges[1])edges[1].textContent=sc.max;
+        const dirty=root.querySelector(`[data-dirty="${k}"]`);
+        if(dirty){const saved=this.snapshot?.policy;dirty.hidden=!(this.thresholdDraft&&saved&&(this.thresholdDraft.values[k+'_on']!==saved[k+'_on']||this.thresholdDraft.values[k+'_off']!==saved[k+'_off']));}
       }
       const range=root.querySelector('[data-range-help="temperature"]');
       if(range){const saved=this.snapshot?.policy,valid=!thresholdValidation(saved);range.textContent=valid && (saved.temperature_off<0 || saved.temperature_on>50)?` 既有門檻範圍：${String(Math.min(0,saved.temperature_off)).replace('-','−')}～${Math.max(50,saved.temperature_on)} °C。`:''}
@@ -249,6 +284,49 @@
       const cancel=root.querySelector('[data-cancel]'),cancelDisabled=!this.thresholdDraft || !!this.operation;if(cancel && cancel.disabled!==cancelDisabled)cancel.disabled=cancelDisabled;
       const notice=root.querySelector('.notice-text');if(notice)notice.textContent=this.operation?.kind==='policy'?'正在儲存；控制仍使用原門檻。':this.thresholdDraft?'尚未儲存 · 自動控制仍使用已儲存門檻':this.policyNotice || (this.hass?.user?.is_admin===true?'調整後一次儲存；不會立即開關風扇。':'只有管理員可以儲存門檻。');
       const help=root.querySelector('[data-duration-help]');if(help)help.textContent=`啟動：溫度或濕度超過上限，持續 ${this.snapshot?.policy?.duration_seconds ?? '—'} 秒。停止：兩者皆降至下限，持續相同秒數。`;
+    }
+    onGaugePointerDown(e){
+      const grip=e.target.closest?.('.grip');
+      if(!grip||!this.canEditThresholds()||grip.getAttribute('aria-disabled')==='true')return;
+      e.preventDefault();
+      const [mk,side]=grip.dataset.grip.split(':');
+      this.gaugeDrag={grip,mk,side,key:mk+'_'+side};
+      try{grip.setPointerCapture(e.pointerId)}catch(_){}
+      try{grip.focus({preventScroll:true})}catch(_){}
+      const chip=this.shadowRoot.querySelector(`[data-chip="${mk}:${side}"]`);
+      if(chip)chip.classList.add('live');
+    }
+    moveGaugeDrag(e){
+      if(!this.gaugeDrag)return;
+      const {mk,key}=this.gaugeDrag,wrap=this.shadowRoot.querySelector(`[data-wrap="${mk}"]`),band=wrap?.querySelector('.gauge');
+      if(!band)return;
+      const rect=band.getBoundingClientRect();if(!rect.width)return;
+      const sc=this.thresholdScale(mk),value=sc.min+((e.clientX-rect.left)/rect.width)*(sc.max-sc.min);
+      if(Math.round(value)!==this.thresholdEffective(key))this.editThreshold(key,value,true);
+    }
+    onGaugePointerMove(e){if(this.gaugeDrag){e.preventDefault();this.moveGaugeDrag(e)}}
+    onGaugePointerUp(e){
+      if(!this.gaugeDrag)return;
+      const {grip,mk,side}=this.gaugeDrag;this.gaugeDrag=null;
+      try{grip.releasePointerCapture(e.pointerId)}catch(_){}
+      const chip=this.shadowRoot.querySelector(`[data-chip="${mk}:${side}"]`);
+      if(chip)chip.classList.remove('live');
+    }
+    onGaugeKeyDown(e){
+      const grip=e.target.closest?.('.grip');
+      if(!grip||!this.canEditThresholds()||grip.getAttribute('aria-disabled')==='true')return;
+      const [mk,side]=grip.dataset.grip.split(':'),key=mk+'_'+side,sc=this.thresholdScale(mk);
+      const current=this.thresholdEffective(key),base=Number.isFinite(current)?current:sc.min;
+      let value;
+      if(e.key==='ArrowRight'||e.key==='ArrowUp')value=base+1;
+      else if(e.key==='ArrowLeft'||e.key==='ArrowDown')value=base-1;
+      else if(e.key==='PageUp')value=base+5;
+      else if(e.key==='PageDown')value=base-5;
+      else if(e.key==='Home')value=sc.min;
+      else if(e.key==='End')value=sc.max;
+      else return;
+      e.preventDefault();
+      if(value!==current)this.editThreshold(key,value,true);
     }
     static getConfigElement() {return document.createElement('uninus-greenhouse-fan-card-editor')}
     static getStubConfig() {return {type:'custom:uninus-greenhouse-fan-card',entry_id:'',name:'Greenhouse fans',items:[],layout:'auto',theme:'dark',show_device_details:true,lock_readings_right:false,readings_layout:'split'}}

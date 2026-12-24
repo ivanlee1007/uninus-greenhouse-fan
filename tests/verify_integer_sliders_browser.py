@@ -1,4 +1,11 @@
-"""Global card ranges: real integer gestures, untouched legacy precision and CAS."""
+"""Global card gauge ranges: real integer gestures, untouched legacy precision and CAS.
+
+0.7.0: the four range inputs became threshold gauges (div role=slider grips with value chips).
+The integer contract is unchanged - gestures produce whole 1 step values, untouched legacy
+fractions keep their exact precision in chips/draft/payload until that control is edited -
+and gauge gestures additionally clamp Stop<=Start structurally. Filename kept for CI,
+release-gate and historical red-baseline references.
+"""
 from pathlib import Path
 import hashlib
 import json
@@ -9,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = Path(os.environ.get('CARD_TEST_SOURCE', ROOT/'www/uninus-greenhouse-fan-card.js'))
 OUT = ROOT/'tests/evidence'
 KEYS = ['temperature_on', 'temperature_off', 'humidity_on', 'humidity_off']
+HOME_EXPECTED = {'temperature_on':21, 'temperature_off':0, 'humidity_on':61, 'humidity_off':0}
+END_EXPECTED = {'temperature_on':50, 'temperature_off':37, 'humidity_on':100, 'humidity_off':90}
 with sync_playwright() as p:
     edge = Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe')
     browser = p.chromium.launch(executable_path=os.environ.get('HERMES_TEST_BROWSER') or (str(edge) if edge.exists() else None), headless=True)
@@ -28,12 +37,18 @@ with sync_playwright() as p:
     host.locator('.global summary').click()
     page.wait_for_function('card.expanded')
 
-    def slider(key):
+    def grip(key):
         return host.locator('#'+key)
 
-    def outputs():
-        return page.evaluate('()=>Object.fromEntries([...card.shadowRoot.querySelectorAll("[data-threshold]")].map(e=>[e.id,e.nextElementSibling.textContent]))')
+    def suffix(key):
+        return '啟動' if key.endswith('_on') else '停止'
 
+    def chips():
+        return page.evaluate('()=>Object.fromEntries([...card.shadowRoot.querySelectorAll("[data-chip]")].map(e=>[e.dataset.chip,e.textContent]))')
+
+    def chip(key):
+        kind, side = key.rsplit('_', 1)
+        return chips()[f'{kind}:{side}']
 
     def cancel():
         host.get_by_role('button', name='取消修改').click()
@@ -46,43 +61,47 @@ with sync_playwright() as p:
         assert page.evaluate('()=>calls.every(x=>["/groups","/get","/save_thresholds"].some(s=>x.type.endsWith(s)))')
 
     # This must fail on the exact old bundle, before gestures or implementation.
+    assert page.evaluate('()=>card.shadowRoot.querySelectorAll(".global-body input[type=range]").length') == 0
     for key in KEYS:
-        assert slider(key).get_attribute('step') == '1', (key, 'expected step=1', slider(key).get_attribute('step'))
-        assert slider(key).get_attribute('min') == '0'
-        assert slider(key).get_attribute('max') == ('50' if key.startswith('temperature') else '100')
+        control = grip(key)
+        assert control.get_attribute('role') == 'slider', (key, 'gauge grips expose role=slider')
+        assert control.get_attribute('aria-valuemin') == '0', key
+        assert control.get_attribute('aria-valuemax') == ('50' if key.startswith('temperature') else '100'), key
     legacy = {'temperature_on':37.7, 'temperature_off':20.3, 'humidity_on':90.4, 'humidity_off':60.2}
-    assert outputs() == {k:str(v)+(' °C' if k.startswith('temperature') else ' %') for k,v in legacy.items()}
+    assert chips() == {f'{k.rsplit("_",1)[0]}:{k.rsplit("_",1)[1]}': str(v)+' '+suffix(k) for k,v in legacy.items()}
     assert page.evaluate('()=>card.thresholdDraft') is None
     initial_summary = host.locator('.limit-pair').all_text_contents()
 
     page.evaluate('async()=>{card.hass={...fakeHass};await card.load({background:true})}')
-    assert outputs()['temperature_on'] == '37.7 °C'
+    assert chip('temperature_on') == '37.7 啟動'
     assert page.evaluate('()=>card.thresholdDraft') is None
     assert len(save_calls()) == 0
     gestures = []
     for key in KEYS:
-        control = slider(key)
-        page.evaluate('key=>window.activeInput=card.shadowRoot.getElementById(key)', key)
+        kind, side = key.rsplit('_', 1)
+        control = grip(key)
+        page.evaluate('key=>window.activeGrip=card.shadowRoot.getElementById(key)', key)
+        band = page.evaluate(f'''()=>{{const b=card.shadowRoot.querySelector('[data-band="{kind}"]').getBoundingClientRect();return {{x:b.x,y:b.y,w:b.width}}}}''')
         box = control.bounding_box()
         # Each complete pointer gesture straddles a real background refresh.
-        target = .83 if key.endswith('_on') else .2
-        page.mouse.move(box['x']+box['width']*.5, box['y']+box['height']/2)
+        target = .83 if side == 'on' else .2
+        page.mouse.move(box['x']+box['width']/2, box['y']+box['height']/2)
         page.mouse.down()
-        page.mouse.move(box['x']+box['width']*(target-.04), box['y']+box['height']/2, steps=5)
+        page.mouse.move(band['x']+band['w']*(target-.04), box['y']+box['height']/2, steps=5)
         page.evaluate('async()=>{card.hass={...fakeHass};await card.load({background:true})}')
-        assert page.evaluate('()=>activeInput.isConnected && activeInput===card.shadowRoot.getElementById(activeInput.id)')
-        page.mouse.move(box['x']+box['width']*target, box['y']+box['height']/2, steps=5)
+        assert page.evaluate('()=>activeGrip.isConnected && activeGrip===card.shadowRoot.getElementById(activeGrip.id)')
+        page.mouse.move(band['x']+band['w']*target, box['y']+box['height']/2, steps=5)
         page.mouse.up()
         pointer = page.evaluate('key=>card.thresholdDraft.values[key]', key)
         assert type(pointer) is int, (key, pointer)
-        assert outputs()[key] == str(pointer)+(' °C' if key.startswith('temperature') else ' %')
+        assert chip(key) == str(pointer)+' '+suffix(key)
         control.focus()
         page.keyboard.press('ArrowRight')
         keyboard = page.evaluate('key=>card.thresholdDraft.values[key]', key)
         assert type(keyboard) is int and keyboard == pointer+1, (key, pointer, keyboard)
         page.evaluate('async()=>{card.hass={...fakeHass};await card.load({background:true})}')
-        assert page.evaluate('()=>card.shadowRoot.activeElement===activeInput && activeInput.isConnected')
-        assert outputs()[key] == str(keyboard)+(' °C' if key.startswith('temperature') else ' %')
+        assert page.evaluate('()=>card.shadowRoot.activeElement===activeGrip && activeGrip.isConnected')
+        assert chip(key) == str(keyboard)+' '+suffix(key)
         draft = page.evaluate('()=>card.thresholdDraft')
         assert draft['revision'] == 3
         for untouched in KEYS:
@@ -94,13 +113,14 @@ with sync_playwright() as p:
         assert_only_expected_writes()
         cancel()
         assert page.evaluate('()=>card.snapshot.policy') == {**legacy, 'duration_seconds':123}
-        assert outputs()[key] == str(legacy[key])+(' °C' if key.startswith('temperature') else ' %')
+        assert chip(key) == str(legacy[key])+' '+suffix(key)
         assert len(save_calls()) == 0
+        # Structural stop<=start: Home/End clamp at the opposite grip instead of crossing.
         control.focus()
         page.keyboard.press('Home')
-        assert page.evaluate('key=>card.thresholdDraft.values[key]', key) == 0
+        assert page.evaluate('key=>card.thresholdDraft.values[key]', key) == HOME_EXPECTED[key], key
         page.keyboard.press('End')
-        assert page.evaluate('key=>card.thresholdDraft.values[key]', key) == (50 if key.startswith('temperature') else 100)
+        assert page.evaluate('key=>card.thresholdDraft.values[key]', key) == END_EXPECTED[key], key
         cancel()
         assert len(save_calls()) == 0
 
@@ -114,7 +134,7 @@ with sync_playwright() as p:
         cancel()
     page.evaluate('()=>card.editThreshold("temperature_on",38.4)')
     assert page.evaluate('()=>card.thresholdDraft.values.temperature_on') == 38
-    assert outputs()['temperature_on'] == '38 °C'
+    assert chip('temperature_on') == '38 啟動'
     host.get_by_role('button', name='儲存門檻').click()
     payload = save_calls()[-1]
     assert payload['expected_policy_revision'] == 3
@@ -125,7 +145,7 @@ with sync_playwright() as p:
     assert page.evaluate('()=>card.thresholdDraft.values.temperature_on') == 38
     assert page.evaluate('()=>card.snapshot.policy.temperature_on') == 37.7
     assert host.get_by_role('button', name='儲存門檻').is_disabled()
-    slider('temperature_on').focus()
+    grip('temperature_on').focus()
     page.keyboard.press('ArrowRight')
     page.keyboard.press('ArrowLeft')
     host.get_by_role('button', name='儲存門檻').click()
@@ -133,28 +153,29 @@ with sync_playwright() as p:
     page.wait_for_function('!card.operation')
     assert page.evaluate('()=>card.thresholdDraft') is None
     assert page.evaluate('()=>card.snapshot.policy') == {**legacy, 'temperature_on':38, 'duration_seconds':123}
-    assert outputs()['temperature_on'] == '38 °C'
+    assert chip('temperature_on') == '38 啟動'
 
     # Expanded bounds are whole-number tick anchors, initialized and live alike.
     page.evaluate('async()=>{snap.policy.temperature_on=70.5;snap.policy.temperature_off=-10.5;snap.policy_revision++;await card.load()}')
     assert page.evaluate('()=>card.thresholdDraft') is None
     # Parse the production markup with fixture-only numeric policy, no untrusted HTML.
-    initial_attributes = page.evaluate('()=>{const t=document.createElement("template");t.innerHTML=card.thresholdMarkup();return [...t.content.querySelectorAll("input[type=range]")].map(e=>[e.id,e.getAttribute("min"),e.getAttribute("max"),e.getAttribute("step"),e.nextElementSibling.textContent])}')
-    assert initial_attributes[:2] == [['temperature_on','-11','71','1','70.5 °C'], ['temperature_off','-11','71','1','-10.5 °C']]
+    initial_attributes = page.evaluate('''()=>{const t=document.createElement("template");t.innerHTML=card.thresholdMarkup();return {grips:[...t.content.querySelectorAll("[data-grip]")].map(e=>[e.dataset.grip,e.getAttribute("aria-valuemin"),e.getAttribute("aria-valuemax")]),chips:Object.fromEntries([...t.content.querySelectorAll("[data-chip]")].map(e=>[e.dataset.chip,e.textContent]))}}''')
+    assert initial_attributes['grips'][:2] == [['temperature:off','-11','71'], ['temperature:on','-11','71']], initial_attributes['grips']
+    assert initial_attributes['chips']['temperature:on'] == '70.5 啟動'
+    assert initial_attributes['chips']['temperature:off'] == '-10.5 停止'
     for force_render in (False, True):
         if force_render:
             page.evaluate('()=>card.render()')
         for key in KEYS[:2]:
-            assert slider(key).get_attribute('min') == '-11'
-            assert slider(key).get_attribute('max') == '71'
-            assert slider(key).get_attribute('step') == '1'
-        assert outputs()['temperature_on'] == '70.5 °C'
-        assert outputs()['temperature_off'] == '-10.5 °C'
+            assert grip(key).get_attribute('aria-valuemin') == '-11', (key, force_render)
+            assert grip(key).get_attribute('aria-valuemax') == '71', (key, force_render)
+        assert chip('temperature_on') == '70.5 啟動'
+        assert chip('temperature_off') == '-10.5 停止'
     for key, press, expected in [('temperature_on','ArrowLeft',70),('temperature_off','ArrowRight',-9)]:
-        slider(key).focus()
+        grip(key).focus()
         page.keyboard.press(press)
-        assert page.evaluate('key=>card.thresholdDraft.values[key]', key) == expected
-        assert outputs()[key] == str(expected)+' °C'
+        assert page.evaluate('key=>card.thresholdDraft.values[key]', key) == expected, (key, expected)
+        assert chip(key) == str(expected)+' '+suffix(key)
         cancel()
     assert page.evaluate('()=>card.snapshot.policy.temperature_on') == 70.5
     assert page.evaluate('()=>card.snapshot.policy.temperature_off') == -10.5
@@ -164,7 +185,7 @@ with sync_playwright() as p:
     page.evaluate('async()=>{snap.policy={temperature_on:37.7,temperature_off:20.3,humidity_on:90.4,humidity_off:60.2,duration_seconds:123};snap.policy_revision++;await card.load()}')
     revision = page.evaluate('()=>card.snapshot.policy_revision')
     for key in KEYS:
-        slider(key).focus()
+        grip(key).focus()
         page.keyboard.press('ArrowRight')
     all_edited = page.evaluate('()=>card.thresholdDraft.values')
     assert all(type(v) is int for v in all_edited.values())
@@ -179,7 +200,7 @@ with sync_playwright() as p:
     assert len(save_calls()) == 3
     assert_only_expected_writes()
     assert not errors, errors
-    result = {'source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(), 'gestures':gestures, 'legacy_preserved':True, 'integer_bounds':[-11,71], 'legacy_initial_attributes':initial_attributes, 'save_payload':payload, 'all_edited_payload':all_payload, 'save_calls':len(save_calls()), 'errors':errors, 'limitations':'Native range thumb/value snaps to its nearest whole tick; output and untouched policy/draft retain the exact legacy fraction until that control is edited.'}
+    result = {'source_sha256':hashlib.sha256(SOURCE.read_bytes()).hexdigest(), 'gestures':gestures, 'legacy_preserved':True, 'integer_bounds':[-11,71], 'gauge_initial_attributes':initial_attributes, 'save_payload':payload, 'all_edited_payload':all_payload, 'save_calls':len(save_calls()), 'errors':errors, 'limitations':'Gauge gestures snap to whole 1 C / 1 % steps and clamp Stop<=Start structurally; chips, untouched policy and draft fields retain the exact legacy fraction until that control is edited. Rendering, polls and Cancel never round or write it.'}
     OUT.mkdir(exist_ok=True)
     (OUT/'integer-sliders-browser.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     browser.close()

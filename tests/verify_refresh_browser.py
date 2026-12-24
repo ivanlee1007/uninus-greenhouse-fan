@@ -26,9 +26,9 @@ with sync_playwright() as p:
     page.wait_for_function('card.snapshot && !card.loading')
     page.evaluate('''()=>{
       const s=card.shadowRoot;s.querySelector('.global').open=true;card.expanded=true;card.editThreshold('temperature_on',31);
-      window.refs=[...s.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo input,.threshold-actions button,.global summary')];
+      window.refs=[...s.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo .grip,.threshold-actions button,.global summary')];
       window.animations=[...s.querySelectorAll('.rotor')].map(x=>x.getAnimations()[0]);
-      window.sameControls=()=>{const current=[...s.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo input,.threshold-actions button,.global summary')];return current.length===refs.length && current.every((x,i)=>x===refs[i])};
+      window.sameControls=()=>{const current=[...s.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo .grip,.threshold-actions button,.global summary')];return current.length===refs.length && current.every((x,i)=>x===refs[i])};
       window.focus=s.querySelector('[data-save]');focus.focus();document.querySelector('#scroller').scrollTop=30;window.scrollBefore=document.querySelector('#scroller').scrollTop;
       window.removals=0;window.disabledFlips=0;window.records=[];
       window.observer=new MutationObserver(rs=>{for(const r of rs){if(r.type==='attributes' && refs.includes(r.target) && r.attributeName==='disabled')disabledFlips++;for(const n of r.removedNodes)if(refs.some(x=>n===x || n.contains?.(x)))removals++}});observer.observe(s,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});defer=true;

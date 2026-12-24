@@ -1,4 +1,15 @@
-# UNiNUS Greenhouse Fan 0.6.3
+# UNiNUS Greenhouse Fan 0.7.0
+
+## Threshold gauges (0.7.0, replaces the approved-A sliders)
+
+The expanded global strip's four range sliders are replaced by **two draggable threshold gauges** (temperature, humidity), ported from the shade-card light gauge and approved through the offline preview of 2026-12-24. The approved reference is frozen as `tests/fixtures/approved-threshold-gauge-v1.html` (hash-locked, byte-preserved); the slider-era `tests/fixtures/approved-threshold-a.html` remains unchanged as history. Each gauge shows a green/amber/red zone band split at the Stop and Start thresholds, two value chips, two grip handles, the current scale anchors and a zone legend. Device-card reading capsules keep highlighting live readings against the saved policy exactly as before.
+
+- **Write contract unchanged:** gauge drag/keyboard edit a local draft only; **取消修改** discards and reloads the saved policy; **儲存門檻** saves all four thresholds together through the same revision-checked WebSocket command. Only an administrator with a loaded selected group can save. Pending saves serialize other card writes; failures/conflicts keep the draft and the effective policy; the save handler never actuates equipment.
+- **Grips are `div role="slider"`**, never `<button>`: the card-wide button border/background would draw a visible frame around the handle. Focus ring, `aria-valuemin/max/now`, `aria-disabled` and labels are explicit. Keyboard: arrows ±1, PageUp/PageDown ±5, Home/End jump to the scale anchors.
+- **Structural Stop ≤ Start:** gesture clamping (floor/ceil against the opposite effective value) makes "stop above start" unreachable by drag or keyboard; `thresholdValidation` remains the save-time backstop for programmatic or legacy-invalid states, which still render disabled with the existing error.
+- **No needle:** a group-wide threshold has no single current value; per-device reading capsules remain the live highlight.
+- **Legacy precision unchanged:** untouched saved fractions (for example 37.7 °C) stay exact in chips, draft and Save payload until that control is edited; edited values are whole 1 °C / 1 % steps. Valid historical endpoints still expand the scale with floor/ceil anchors (−11–71). Backend limits (−20–80 °C / 0–100 %), native entities and helper steps are unchanged.
+- **Gates:** `tests/verify_threshold_browser.py` asserts the shipped gauge contract (structure, grip-position↔value consistency, overflow, card containment, 44px targets, ≤520px stacking, both themes/layouts) plus pointer/keyboard, Save/Cancel, validation, permissions, conflicts, failures and lifecycle races. `tests/verify_integer_sliders_browser.py` exercises real gauge gestures, integer steps, untouched legacy fractions and CAS. The slider fixture geometry comparison is retired with the design it approved.
 
 ## Reading threshold colors
 
@@ -105,6 +116,8 @@ Measured collapsed four-device heights (CSS px), identical in light/dark themes;
 All 16 measured cases preserve 44×44px minimum control targets, zero horizontal overflow and unclipped reason/readout text. These are local real-Edge synthetic fixtures, not live dashboard measurements. Full measurements, computed colors and gate counts: `docs/verification/0.3.0-control-mode.json` (reruns also produce `tests/evidence/control-mode-layout.json`).
 
 ## Shared threshold sliders (introduced in 0.4.0, approved A)
+
+> **Superseded in 0.7.0:** the slider controls this section describes were replaced by the threshold gauges above; the draft/save/CAS contract it documents is unchanged. Retained as the historical record of the approved-A slider design.
 
 Expand the existing global strip to edit temperature and humidity in **two group boxes** (side-by-side wide, stacked narrow). Each group puts Start above Stop. The card editor and Dashboard Save still change only display configuration.
 
@@ -223,7 +236,7 @@ policy Save to atomically change four thresholds.
 
 ## Dashboard: display-only editor
 
-1. Add the **UNiNUS Greenhouse Fan** card. The integration serves/registers its bundled module in storage-resource mode. YAML-managed resources need `/uninus_greenhouse_fan/card.js?v=0.6.3` manually as a module.
+1. Add the **UNiNUS Greenhouse Fan** card. The integration serves/registers its bundled module in storage-resource mode. YAML-managed resources need `/uninus_greenhouse_fan/card.js?v=0.7.0` manually as a module.
 2. A unique loaded group resolves automatically. With several groups choose the friendly **control group** dropdown **in the card editor only**, then Save. The displayed runtime card never shows a group selector. Missing, multiple, unloaded and query-failed groups show noninteractive guidance to edit the card or open Settings; saved missing/unloaded references are never silently switched.
 3. Add display items and select from **only this group's configured devices**. Configured offline devices are included and marked offline. No arbitrary output picker is offered for device selection (the display-only subtitle picker below accepts any domain). If none exists, follow the integration settings link and Add device, then refresh.
 4. Set display names/order, card title and subtitle, theme and automatic/one/two-column layout. Dashboard **Save** persists only view settings. There are **no sensor fields, Apply, Discard, revision fields or backend writes** in this editor. Removing a display item neither deletes the device nor actuates it.

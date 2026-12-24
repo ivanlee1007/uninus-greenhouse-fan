@@ -3,3 +3,4 @@
 # Allow the preserved CR at EOL while retaining standard whitespace checks.
 tests/fixtures/approved-readings-*.html -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 tests/fixtures/approved-threshold-capsules-v2.html -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+tests/fixtures/approved-threshold-gauge-v1.html -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

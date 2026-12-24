@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>溫室風扇卡 · 門檻 gauge 預覽</title>
+<style>
+  /* ============ 頁面外殼（非卡片本體） ============ */
+  *{box-sizing:border-box}
+  body{margin:0;background:#14181a;color:#dfe7e4;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei",sans-serif;transition:background .2s}
+  body[data-page-theme="light"]{background:#d8e0db;color:#21312e}
+  .page{max-width:860px;margin:0 auto;padding:22px 16px 48px}
+  .page-head h1{font-size:19px;margin:0 0 6px}
+  .page-sub{font-size:12.5px;opacity:.75;margin:0 0 14px;max-width:70em}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px;font-size:12px}
+  .tgroup{display:flex;align-items:center;gap:6px}
+  .tgroup>span{opacity:.65;white-space:nowrap}
+  .seg{display:inline-flex;border:1px solid #3a4a44;border-radius:9px;overflow:hidden}
+  body[data-page-theme="light"] .seg{border-color:#9fb0a6}
+  .seg button{appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-size:12px;padding:6px 12px;cursor:pointer;min-height:0}
+  .seg button+button{border-left:1px solid #3a4a44}
+  body[data-page-theme="light"] .seg button+button{border-left-color:#9fb0a6}
+  .seg button.on{background:#2c6e4922;box-shadow:inset 0 0 0 1px #3e9668;color:inherit;font-weight:700}
+  .tool-btn{appearance:none;border:1px solid #3a4a44;background:transparent;color:inherit;font:inherit;font-size:12px;padding:6px 12px;border-radius:9px;cursor:pointer}
+  body[data-page-theme="light"] .tool-btn{border-color:#9fb0a6}
+  .tool-btn:hover{border-color:#3e9668}
+  .stage{display:flex;justify-content:flex-start}
+
+  /* ============ fan 卡片本體復刻（變量與規則取自 www/uninus-greenhouse-fan-card.js） ============ */
+  .card-wrap{container-type:inline-size;width:100%;min-width:0;
+    --bg:#10171b;--surface:#1c282e;--inner:#142027;--text:#eef3f2;--muted:#b8c8c5;--border:#35444b;--accent:#f4cf5a;--good:#8cdbb3;--danger:#ffada5;
+    --reading-low-ink:#83edb0;--reading-low-bg:#123d2b;--reading-low-border:#3e9668;
+    --reading-high-ink:#ffada5;--reading-high-bg:#4a2826;--reading-high-border:#a65751;
+    /* gauge 頻譜色（新增，呼應卡片現有讀數膠囊色系） */
+    --g-green:#3e9668;--g-amber:#c2913c;--g-red:#a65751;--g-a:62%;--g-a2:68%;
+    color:var(--text);font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei",sans-serif}
+  .card-wrap[data-theme="light"]{
+    --bg:#edf2ef;--surface:#fff;--inner:#e6eee9;--text:#21312e;--muted:#4f605b;--border:#c6d3cb;--accent:#155f55;--good:#16633d;--danger:#a83220;
+    --reading-low-ink:#008044;--reading-low-bg:#e5f6eb;--reading-low-border:#78c99c;
+    --reading-high-ink:#b12c24;--reading-high-bg:#ffe8e4;--reading-high-border:#e6a09a;
+    --g-green:#37946a;--g-amber:#b07d1a;--g-red:#c05248;--g-a:52%;--g-a2:58%}
+  .card-wrap *{box-sizing:border-box}
+  .card-wrap button{font:inherit;color:var(--text);background:var(--inner);border:1px solid var(--border);border-radius:8px;min-height:44px;padding:7px 11px;cursor:pointer;font-weight:650}
+  .card-wrap button:disabled{opacity:.45;cursor:not-allowed}
+  .card-wrap button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .card-wrap h2,.card-wrap h3,.card-wrap p{margin:0}
+  .card{background:radial-gradient(circle at 8% -8%,#617d8120,transparent 38%),var(--bg);border:1px solid var(--border);border-radius:22px;padding:16px;box-shadow:0 14px 35px #0003;min-width:0}
+  .header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .brand{font-size:10px;letter-spacing:.18em;color:var(--accent);font-weight:800;margin-bottom:5px}
+  .header h2{font-size:23px}
+  .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .summary{color:var(--accent);font-size:12px;white-space:nowrap;border:1px solid var(--border);border-radius:20px;padding:7px 10px}
+  .workspace{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .global{width:100%;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+  .global summary{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;min-height:48px;padding:4px 10px;cursor:pointer;list-style:none}
+  .global summary::-webkit-details-marker{display:none}
+  .limits{display:flex;flex-wrap:wrap;gap:4px 16px;flex:1 1 0;min-width:0}
+  .limit-pair{display:flex;align-items:baseline;gap:9px;flex:1 1 135px;min-width:0}
+  .limit-pair span{color:var(--muted)}
+  .limit-pair b{font-size:15px;white-space:nowrap}
+  .mode-switch{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:72px;min-height:44px;padding:4px 0 4px 6px;font-size:11px;flex:0 0 auto;margin-left:auto;border:0;border-radius:0;background:transparent;box-shadow:none}
+  .switch-track{width:30px;height:18px;border-radius:12px;background:var(--border);position:relative}
+  .switch-track:after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--text)}
+  .mode-switch[aria-checked="true"] .switch-track{background:var(--accent)}
+  .mode-switch[aria-checked="true"] .switch-track:after{left:15px;background:var(--bg)}
+  .global-body{border-top:1px solid var(--border);padding:12px 14px;display:grid;grid-template-columns:1fr 2fr;gap:8px 16px}
+  .global-body p{font-size:11px}
+  .global-body strong{color:var(--accent)}
+
+  /* ---- 現有滑桿版（對照組，CSS 原樣復刻） ---- */
+  .threshold-demo{grid-column:1/-1;min-width:0}
+  .threshold-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .threshold-group{border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--inner)}
+  .threshold-group h3{font-size:13px;margin:0 0 8px}
+  .slider-row{display:grid;grid-template-columns:64px minmax(0,1fr) 70px;align-items:center;gap:8px;margin:7px 0}
+  .slider-row label{font-size:12px;color:var(--muted)}
+  .slider-row input[type=range]{padding:0;min-height:30px;accent-color:var(--accent);width:100%;border:0;background:transparent;cursor:pointer}
+  .slider-row output{font-size:13px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  .help{font-size:11px;color:var(--muted);margin-top:6px}
+  .threshold-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .threshold-actions .notice-text{font-size:11px;color:var(--muted);margin-right:auto}
+  .threshold-actions button.save{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+  .validation{font-size:12px;color:var(--danger);margin:5px 0}
+
+  /* ---- 新 提案：gauge 元件（移植自 shade 卡，幾何適配 fan 卡密度） ---- */
+  .gauge-wrap{position:relative;height:56px;margin:4px 0 2px;-webkit-user-select:none;user-select:none;touch-action:none}
+  .gauge{position:absolute;left:0;right:0;top:24px;height:10px;border-radius:5px;box-shadow:inset 0 1px 2px rgba(0,0,0,.25);background:color-mix(in srgb,var(--text) 8%,transparent)}
+  .gchip{position:absolute;top:0;transform:translateX(-50%);font-size:11px;font-weight:700;white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none;z-index:4;border:1px solid var(--border);transition:transform .18s cubic-bezier(.34,1.5,.64,1),box-shadow .18s;font-variant-numeric:tabular-nums}
+  .gchip.off{color:var(--g-green)} .gchip.on{color:var(--g-red)}
+  .gchip.live{transform:translateX(-50%) scale(1.18);font-weight:800}
+  .gchip.off.live{box-shadow:0 3px 12px color-mix(in srgb,var(--g-green) 45%,transparent)}
+  .gchip.on.live{box-shadow:0 3px 12px color-mix(in srgb,var(--g-red) 45%,transparent)}
+  /* 握把用 div（與 shade 卡同）：避免繼承卡片全域 button 樣式（background/border/padding）而形成外框 */
+  .grip{position:absolute;top:7px;width:28px;height:44px;margin-left:-14px;z-index:3;touch-action:none;background:transparent;border:0;box-shadow:none}
+  .grip:before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:8px;height:32px;border-radius:4px;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+  .grip.off:before{background:var(--g-green)} .grip.on:before{background:var(--g-red)}
+  .grip:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2px;height:12px;border-radius:1px;background:rgba(255,255,255,.85);pointer-events:none}
+  .grip.draggable{cursor:grab}
+  .grip.draggable:active{cursor:grabbing}
+  .grip.draggable:active:before{filter:brightness(1.12)}
+  .grip.draggable:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .grip[aria-disabled="true"]{cursor:default}
+  .grip[aria-disabled="true"]:before{opacity:.55}
+  .grip[aria-disabled="true"]:after{opacity:.55}
+  .g-edge{position:absolute;top:40px;left:0;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .g-edge.max{left:auto;right:0}
+  .dirty-pill{display:inline-block;font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
+  .dirty-pill[hidden]{display:none}
+  .zone-legend{grid-column:1/-1;font-size:11px;color:var(--muted);margin-top:2px}
+  .zone-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}
+  .zone-legend i:first-child{margin-left:0}
+  .placeholder{margin-top:10px;border:1.5px dashed var(--border);border-radius:13px;padding:18px 14px;text-align:center;color:var(--muted);font-size:12px}
+
+  /* ---- 容器查詢：與卡片現有 520px 斷言一致 ---- */
+  @container(max-width:520px){
+    .threshold-grid{grid-template-columns:1fr}
+    .slider-row{grid-template-columns:64px minmax(0,1fr) 65px}
+  }
+
+  /* ============ 設計說明區 ============ */
+  .notes{margin-top:26px;border-top:1px solid #3a4a44;padding-top:16px;font-size:12.5px}
+  body[data-page-theme="light"] .notes{border-top-color:#9fb0a6}
+  .notes h2{font-size:15px;margin:0 0 8px}
+  .notes ol{margin:0;padding-left:1.4em;display:grid;gap:5px}
+  .notes .q{margin-top:14px}
+  .notes .q h2{margin-bottom:6px}
+  .notes .q ul{margin:0;padding-left:1.4em;display:grid;gap:5px}
+  .disclaimer{margin-top:18px;font-size:11.5px;opacity:.65}
+</style>
+</head>
+<body data-page-theme="dark">
+<div class="page">
+  <header class="page-head">
+    <h1>溫室風扇卡 · 全域門檻面板改造預覽</h1>
+    <p class="page-sub">提案：把「全域溫濕度上下限」面板中的 4 條滑桿，換成兩組可拖曳門檻 gauge（元件移植自 shade 卡光照 gauge：色帶＋雙握把＋數值膠囊＋指標拖曳/鍵盤操作）。寫入流程完全保留現行草稿→儲存（版本號 CAS）契約。本頁為設計預覽，未連接正式卡片或後端。</p>
+    <div class="toolbar">
+      <div class="tgroup"><span>view</span>
+        <div class="seg" id="segView">
+          <button data-view="sliders">現有：滑桿</button>
+          <button data-view="gauges" class="on">提案：gauge</button>
+        </div>
+      </div>
+      <div class="tgroup"><span>theme</span>
+        <div class="seg" id="segTheme">
+          <button data-theme="dark" class="on">深色</button>
+          <button data-theme="light">淺色</button>
+        </div>
+      </div>
+      <div class="tgroup"><span>width</span>
+        <div class="seg" id="segWidth">
+          <button data-width="normal" class="on">正常</button>
+          <button data-width="narrow">窄屏 400px</button>
+        </div>
+      </div>
+      <div class="tgroup"><span>permission</span>
+        <div class="seg" id="segAdmin">
+          <button data-admin="1" class="on">管理員</button>
+          <button data-admin="0">非管理員</button>
+        </div>
+      </div>
+      <button class="tool-btn" id="btnExternal" title="示範 CAS 衝突路徑：其他介面先儲存了門檻">模擬外部變更</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="card-wrap" id="cardWrap" data-theme="dark">
+      <section class="card">
+        <header class="header">
+          <div>
+            <div class="brand">UNiNUS / GREENHOUSE</div>
+            <h2>溫室風扇</h2>
+            <p class="sub">各區獨立感測 · 同群組共用門檻</p>
+          </div>
+          <span class="summary">● 1 / 3 台開啟</span>
+        </header>
+        <div class="workspace">
+          <details class="global" open>
+            <summary aria-label="全域溫濕度上下限，展開或收折">
+              <span class="limits" id="limitPairs"></span>
+              <button class="mode-switch" role="switch" aria-checked="true" aria-label="全域自動控制" title="預覽中為展示用，不具功能"><span>自動</span><span class="switch-track" aria-hidden="true"></span></button>
+            </summary>
+            <div class="global-body" id="globalBody"></div>
+          </details>
+          <div class="placeholder">裝置卡片區（本提案維持不變）——每台裝置卡的「目前溫度/濕度」讀數膠囊續任高亮工作</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="notes">
+    <h2>設計說明（與現有行為的差異）</h2>
+    <ol>
+      <li><b>元件來源</b>：移植 shade 卡光照 gauge（三段色帶、雙握把、數值膠囊、pointer/鍵盤拖曳、focus-visible 環）至 fan 卡全域門檻面板；溫度、濕度各一組。</li>
+      <li><b>無指針</b>：全域門檻為群組共用、沒有單一「目前值」；各裝置目前值續由裝置卡讀數膠囊的綠/紅高亮呈現，避免誤導。</li>
+      <li><b>寫入契約不變</b>：拖曳只改草稿；「儲存門檻」才經現有 save_thresholds（版本號 CAS、衝突偵測、僅管理員）提交。拖曳<b>不</b>立刻寫入、也<b>不</b>加 shade 卡的確認框（儲存鍵即確認邊界，避免雙重確認）。</li>
+      <li><b>結構性防止越線</b>：拖曳時兩握把不可交越（停止下限 ≤ 啟動上限），「停止下限不可高於啟動上限」這條錯誤在 gauge 版構造上無法觸發（滑桿版仍可能，保留驗證當後盾）。</li>
+      <li><b>鍵盤無障礙</b>：握把可 focus（role="slider"＋aria 值），方向鍵 ±1、PageUp/Down ±5；觸控熱區維持 28×44px（與 shade 卡同）。</li>
+      <li><b>色帶語意</b>：綠＝低於停止下限（平穩）、琥珀＝遲滯區、紅＝高於啟動上限（需啟動），與現有讀數膠囊 threshold-low/high 色系呼應；深色模式不做 shade 卡的「當前區點亮」（無指針、無區域判定）。</li>
+      <li><b>窄屏</b>：≤520px 容器時兩組 gauge 縱向堆疊（與現有 threshold-grid 同斷點）。</li>
+    </ol>
+    <div class="q">
+      <h2>待確認的開放問題</h2>
+      <ul>
+        <li>膠囊文字現為「28 停止 / 32 啟動」（不帶單位，單位在群組標題）——可改帶單位或改「↓停止 / ↑啟動」。</li>
+        <li>下限＝上限相同時，兩膠囊會左右錯開顯示；是否改為強制最小間距（如溫度 ≥1°C、濕度 ≥2%）？</li>
+        <li>gauge 適合粗調＋鍵盤微調；是否需要額外的數字輸入框供精確進位？（shade 卡沒有，純拖曳＋鍵盤）</li>
+      </ul>
+    </div>
+    <p class="disclaimer">⚠ 設計階段預覽：非正式介面，未連接正式卡片、HACS 產物或後端服務；經確認後才實裝到 www/ 與 custom_components/ 兩份卡片副本。</p>
+  </section>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  // ---- 狀態（模擬 snapshot.policy + thresholdDraft） ----
+  const S={
+    view:'gauges', theme:'dark', width:'normal', admin:true,
+    saved:{temperature_on:32,temperature_off:28,humidity_on:75,humidity_off:60,duration_seconds:120,revision:3},
+    draft:null,   // {revision, values:{4 keys}} — 與卡片 thresholdDraft 同構
+    error:'', notice:''
+  };
+  const METRICS=[
+    {k:'temperature',name:'溫度',unit:'°C',min:0,max:50},
+    {k:'humidity',name:'濕度',unit:'%',min:0,max:100}
+  ];
+  const VALID={temperature:[-20,80],humidity:[0,100]};
+  const KEYS=['temperature_on','temperature_off','humidity_on','humidity_off'];
+  const eff=()=>S.draft?S.draft.values:S.saved;
+  const $=s=>document.querySelector(s);
+  const cardWrap=$('#cardWrap'),globalBody=$('#globalBody'),limitPairs=$('#limitPairs');
+
+  // 與卡片 thresholdValidation 同文案
+  function validate(p){
+    if(KEYS.some(k=>typeof p?.[k]!=='number'||!Number.isFinite(p[k])))return '門檻必須是有效數字；請取消並重新讀取。';
+    if(p.temperature_off>p.temperature_on||p.humidity_off>p.humidity_on)return '停止下限不可高於啟動上限，請調整後再儲存。';
+    if(p.temperature_off<-20||p.temperature_on>80||p.humidity_off<0||p.humidity_on>100)return '門檻超出有效範圍（溫度 −20～80 °C、濕度 0～100 %），請檢查。';
+    return '';
+  }
+  // 溫度軸延伸規則與現有 卡片 一致（含已儲存的小數/越界值）
+  function scaleFor(m){
+    let min=m.min,max=m.max;
+    if(m.k==='temperature'){
+      min=Math.floor(Math.min(min,S.saved.temperature_off));
+      max=Math.ceil(Math.max(max,S.saved.temperature_on));
+    }
+    min=Math.max(min,VALID[m.k][0]);max=Math.min(max,VALID[m.k][1]);
+    return {min,max};
+  }
+  const pctOf=(sc,v)=>Math.max(0,Math.min(100,(v-sc.min)/(sc.max-sc.min)*100));
+
+  // ---- summary limit pairs（照現有：顯示已儲存 policy） ----
+  function renderSummary(){
+    const p=S.saved;
+    limitPairs.innerHTML=
+      `<span class="limit-pair"><span>溫度 ↑／↓</span><b>${p.temperature_on} / ${p.temperature_off} °C</b></span>`+
+      `<span class="limit-pair"><span>濕度 ↑／↓</span><b>${p.humidity_on} / ${p.humidity_off} %</b></span>`;
+  }
+
+  // ---- 共用底部（驗證/動作/時長說明） ----
+  function actionsMarkup(){
+    return `<p class="validation" data-validation hidden></p>
+      <div class="threshold-actions">
+        <span class="notice-text" role="status" data-notice></span>
+        <button data-cancel disabled>取消修改</button>
+        <button class="save" data-save disabled>儲存門檻</button>
+      </div>
+      <p class="help" data-duration-help>啟動：溫度或濕度超過上限，持續 ${S.saved.duration_seconds} 秒。停止：兩者皆降至下限，持續相同秒數。</p>`;
+  }
+
+  // ---- gauge 視圖 ----
+  function gaugeGroupMarkup(m){
+    const sc=scaleFor(m);
+    return `<section class="threshold-group" data-group="${m.k}">
+      <h3>${m.name}控制門檻（${m.unit}）<span class="dirty-pill" data-dirty="${m.k}" hidden>未儲存</span></h3>
+      <div class="gauge-wrap" data-wrap="${m.k}">
+        <div class="gauge" data-band="${m.k}"></div>
+        <span class="gchip off" data-chip="${m.k}:off">—</span>
+        <span class="gchip on" data-chip="${m.k}:on">—</span>
+        <div class="grip off draggable" data-grip="${m.k}:off" role="slider" tabindex="0"
+          aria-label="${m.name}停止下限 ${m.unit}" aria-valuemin="${sc.min}" aria-valuemax="${sc.max}"></div>
+        <div class="grip on draggable" data-grip="${m.k}:on" role="slider" tabindex="0"
+          aria-label="${m.name}啟動上限 ${m.unit}" aria-valuemin="${sc.min}" aria-valuemax="${sc.max}"></div>
+        <span class="g-edge">${sc.min}</span><span class="g-edge max">${sc.max}</span>
+      </div>
+      <p class="help">${m.name}：超過上限可啟動；降至下限才允許停止。</p>
+    </section>`;
+  }
+  function gaugeViewMarkup(){
+    return `<section class="threshold-demo variant-a">
+      <div class="threshold-grid">${METRICS.map(gaugeGroupMarkup).join('')}</div>
+      <p class="zone-legend">色帶：<i style="background:var(--g-green)"></i>低於停止下限（平穩）<i style="background:var(--g-amber)"></i>遲滯區（維持）<i style="background:var(--g-red)"></i>高於啟動上限（需啟動）</p>
+      ${actionsMarkup()}
+    </section>`;
+  }
+
+  // ---- 滑桿視圖（現有版復刻，供對照） ----
+  function sliderViewMarkup(){
+    const p=eff();
+    return `<section class="threshold-demo variant-a"><div class="threshold-grid">${METRICS.map(m=>{
+      const sc=scaleFor(m);
+      return `<section class="threshold-group"><h3>${m.name}控制門檻</h3>${['on','off'].map(side=>{
+        const key=m.k+'_'+side;
+        return `<div class="slider-row"><label for="${key}">${side==='on'?'啟動上限':'停止下限'}</label><input id="${key}" aria-label="${m.name}${side==='on'?'啟動上限':'停止下限'}" type="range" min="${sc.min}" max="${sc.max}" step="1" value="${Number.isFinite(p[key])?p[key]:sc.min}" data-threshold="${key}"><output for="${key}">${Number.isFinite(p[key])?p[key]:'—'} ${m.unit}</output></div>`;
+      }).join('')}<p class="help">${m.name}：超過上限可啟動；降至下限才允許停止。</p></section>`;
+    }).join('')}</div>${actionsMarkup()}</section>`;
+  }
+
+  // ---- gauge  paint（只改定位/漸層，不重建 DOM） ----
+  function paintGauges(){
+    if(S.view!=='gauges')return;
+    const dark=cardWrap.dataset.theme==='dark';
+    const A=dark?'var(--g-a)':'var(--g-a)',A2=dark?'var(--g-a2)':'var(--g-a2)';
+    const vals=eff();
+    for(const m of METRICS){
+      const sc=scaleFor(m),off=vals[m.k+'_off'],on=vals[m.k+'_on'];
+      if(!Number.isFinite(off)||!Number.isFinite(on))continue;
+      const po=pctOf(sc,off),pc=pctOf(sc,on);
+      const band=globalBody.querySelector(`[data-band="${m.k}"]`);
+      if(band)band.style.background=`linear-gradient(90deg,
+        color-mix(in srgb,var(--g-green) ${A},transparent) 0%,
+        color-mix(in srgb,var(--g-green) ${A},transparent) ${po}%,
+        color-mix(in srgb,var(--g-amber) ${A2},transparent) ${po}%,
+        color-mix(in srgb,var(--g-amber) ${A2},transparent) ${pc}%,
+        color-mix(in srgb,var(--g-red) ${A},transparent) ${pc}%,
+        color-mix(in srgb,var(--g-red) ${A},transparent) 100%)`;
+      const gOff=globalBody.querySelector(`[data-grip="${m.k}:off"]`),gOn=globalBody.querySelector(`[data-grip="${m.k}:on"]`);
+      const verr=validate(vals),editable=S.admin&&!verr;
+      for(const [g,v] of [[gOff,off],[gOn,on]]){
+        if(!g)continue;
+        g.style.left=pctOf(sc,v)+'%';
+        g.setAttribute('aria-valuenow',String(v));
+        g.setAttribute('aria-disabled',String(!editable));
+        g.tabIndex=editable?0:-1;
+        g.classList.toggle('draggable',editable);
+      }
+      const cOff=globalBody.querySelector(`[data-chip="${m.k}:off"]`),cOn=globalBody.querySelector(`[data-chip="${m.k}:on"]`);
+      const equal=off===on;
+      if(cOff){cOff.textContent=`${off} 停止`;cOff.style.left=equal?`calc(${po}% - 34px)`:po+'%';}
+      if(cOn){cOn.textContent=`${on} 啟動`;cOn.style.left=equal?`calc(${pc}% + 34px)`:pc+'%';}
+      const dirty=globalBody.querySelector(`[data-dirty="${m.k}"]`);
+      if(dirty)dirty.hidden=!(S.draft&&(S.draft.values[m.k+'_on']!==S.saved[m.k+'_on']||S.draft.values[m.k+'_off']!==S.saved[m.k+'_off']));
+    }
+  }
+
+  // ---- 動作列狀態 ----
+  function updateActions(){
+    const vals=eff(),verr=validate(vals);
+    const stale=!!S.draft&&S.draft.revision!==S.saved.revision;
+    const vEl=globalBody.querySelector('[data-validation]');
+    if(vEl){const msg=stale?'門檻已由其他介面修改；請取消草稿並重新讀取後調整。':verr;vEl.textContent=msg;vEl.hidden=!msg;}
+    const nEl=globalBody.querySelector('[data-notice]');
+    if(nEl)nEl.textContent=S.error||S.notice;
+    const save=globalBody.querySelector('[data-save]'),cancel=globalBody.querySelector('[data-cancel]');
+    if(save)save.disabled=!S.draft||!S.admin||!!verr||stale;
+    if(cancel)cancel.disabled=!S.draft;
+    if(S.view==='sliders'){
+      for(const key of KEYS){
+        const input=globalBody.querySelector(`[data-threshold="${key}"]`);
+        if(input)input.disabled=!S.admin||!!verr;
+      }
+      for(const m of METRICS)for(const side of ['on','off']){
+        const key=m.k+'_'+side,input=globalBody.querySelector(`[data-threshold="${key}"]`);
+        const out=input?.nextElementSibling;
+        if(out)out.textContent=Number.isFinite(vals[key])?`${vals[key]} ${m.unit}`:'—';
+      }
+    }
+    paintGauges();
+  }
+
+  // ---- 草稿邏輯（與卡片 editThreshold 同語義，但 gauge 拖曳附 cross-clamp） ----
+  function ensureDraft(){
+    if(!S.draft)S.draft={revision:S.saved.revision,values:Object.fromEntries(KEYS.map(k=>[k,S.saved[k]]))};
+    return S.draft;
+  }
+  function editThreshold(key,value,crossClamp){
+    if(!S.admin)return;
+    const d=ensureDraft();
+    value=Math.round(value);
+    const m=METRICS.find(x=>key.startsWith(x.k));
+    if(m&&crossClamp){
+      const sc=scaleFor(m),other=key.endsWith('_off')?d.values[m.k+'_on']:d.values[m.k+'_off'];
+      value=Math.max(sc.min,Math.min(sc.max,value));
+      value=key.endsWith('_off')?Math.min(value,other):Math.max(value,other);
+      value=Math.max(VALID[m.k][0],Math.min(VALID[m.k][1],value));
+    }
+    if(!Number.isFinite(value))return;
+    d.values[key]=value;S.error='';S.notice='';
+    if(S.view==='sliders'){
+      const input=globalBody.querySelector(`[data-threshold="${key}"]`);
+      if(input&&Number(input.value)!==value)input.value=value;
+    }
+    updateActions();
+  }
+
+  // ---- gauge 拖曳（pointer capture，移植自 shade 卡 _onPointerDown/Move/Up） ----
+  let drag=null;
+  function gripKey(el){return el.dataset.grip;}
+  globalBody.addEventListener('pointerdown',e=>{
+    const grip=e.target.closest?.('.grip');
+    if(!grip||!S.admin)return;
+    e.preventDefault();
+    const [mk,side]=gripKey(grip).split(':');
+    const key=mk+'_'+(side==='off'?'off':'on');
+    drag={grip,key,mk,side,startValue:eff()[key]};
+    try{grip.setPointerCapture(e.pointerId);}catch(_){}
+    const chip=globalBody.querySelector(`[data-chip="${mk}:${side}"]`);
+    if(chip)chip.classList.add('live');
+    moveDrag(e);
+  });
+  function moveDrag(e){
+    if(!drag)return;
+    const wrap=globalBody.querySelector(`[data-wrap="${drag.mk}"]`);
+    const band=wrap?.querySelector('.gauge');
+    if(!band)return;
+    const rect=band.getBoundingClientRect();
+    if(!rect.width)return;
+    const sc=scaleFor(METRICS.find(x=>x.k===drag.mk));
+    const ratio=(e.clientX-rect.left)/rect.width;
+    editThreshold(drag.key,sc.min+ratio*(sc.max-sc.min),true);
+  }
+  globalBody.addEventListener('pointermove',e=>{if(drag){e.preventDefault();moveDrag(e);}});
+  function endDrag(e){
+    if(!drag)return;
+    const {grip,mk,side}=drag;drag=null;
+    try{grip.releasePointerCapture(e.pointerId);}catch(_){}
+    const chip=globalBody.querySelector(`[data-chip="${mk}:${side}"]`);
+    if(chip)chip.classList.remove('live');
+  }
+  globalBody.addEventListener('pointerup',endDrag);
+  globalBody.addEventListener('pointercancel',endDrag);
+
+  // ---- gauge 鍵盤（方向鍵 ±1、Page ±5） ----
+  globalBody.addEventListener('keydown',e=>{
+    const grip=e.target.closest?.('.grip');
+    if(!grip||!S.admin)return;
+    let delta=0;
+    if(e.key==='ArrowRight'||e.key==='ArrowUp')delta=1;
+    else if(e.key==='ArrowLeft'||e.key==='ArrowDown')delta=-1;
+    else if(e.key==='PageUp')delta=5;
+    else if(e.key==='PageDown')delta=-5;
+    else return;
+    e.preventDefault();
+    const [mk,side]=gripKey(grip).split(':');
+    const key=mk+'_'+side;
+    editThreshold(key,eff()[key]+delta,true);
+    grip.style.left=globalBody.querySelector(`[data-grip="${key}"]`)?.style.left;
+  });
+
+  // ---- 滑桿事件（對照組：保留可交越→驗證錯誤會出現） ----
+  globalBody.addEventListener('input',e=>{
+    const input=e.target.closest?.('input[type=range][data-threshold]');
+    if(!input)return;
+    editThreshold(input.dataset.threshold,Number(input.value),false);
+  });
+
+  // ---- 儲存/取消（模擬現有 save_thresholds CAS 流程） ----
+  globalBody.addEventListener('click',e=>{
+    if(e.target.closest?.('[data-save]'))return saveThresholds();
+    if(e.target.closest?.('[data-cancel]'))return cancelThresholds();
+    if(e.target.closest?.('.mode-switch'))e.preventDefault();
+  });
+  function saveThresholds(){
+    if(!S.draft)return;
+    const vals=eff(),verr=validate(vals);
+    if(verr){S.error=verr;return updateActions();}
+    if(S.draft.revision!==S.saved.revision){S.error='門檻已由其他介面修改；請取消草稿並重新讀取後調整。';return updateActions();}
+    const changed=KEYS.some(k=>vals[k]!==S.saved[k]);
+    S.saved={...S.saved,...vals,revision:S.saved.revision+(changed?1:0)};
+    S.draft=null;S.error='';
+    S.notice='已儲存門檻；重新開始條件計時，不會立即開關風扇。';
+    render();
+  }
+  function cancelThresholds(){
+    if(!S.draft)return;
+    S.draft=null;S.error='';
+    S.notice='已取消修改；重新讀取已儲存門檻。';
+    render();
+  }
+
+  // ---- 模擬外部變更（CAS 衝突示範） ----
+  $('#btnExternal').addEventListener('click',()=>{
+    S.saved={...S.saved,
+      temperature_on:Math.min(80,S.saved.temperature_on+2),
+      humidity_on:Math.max(0,S.saved.humidity_on-5),
+      revision:S.saved.revision+1};
+    if(S.draft){S.error='門檻已由其他介面修改；請取消草稿並重新讀取後調整。';S.notice='';}
+    else S.notice='（示範）其他介面已更新門檻；請取消草稿並重新讀取後再調整。';
+    render();
+  });
+
+  // ---- render ----
+  function render(){
+    renderSummary();
+    globalBody.innerHTML=S.view==='gauges'?gaugeViewMarkup():sliderViewMarkup();
+    updateActions();
+  }
+
+  // ---- toolbar ----
+  function seg(id,attr,fn){
+    const box=$(id);
+    box.addEventListener('click',e=>{
+      const b=e.target.closest('button');if(!b)return;
+      for(const x of box.querySelectorAll('button'))x.classList.toggle('on',x===b);
+      fn(b.dataset[attr]);
+    });
+  }
+  seg('#segView','view',v=>{S.view=v;S.error='';render();});
+  seg('#segTheme','theme',t=>{S.theme=t;cardWrap.dataset.theme=t;document.body.dataset.pageTheme=t;paintGauges();});
+  seg('#segWidth','width',w=>{S.width=w;cardWrap.style.width=w==='narrow'?'400px':'100%';});
+  seg('#segAdmin','admin',a=>{S.admin=a==='1';if(!S.admin){S.draft=null;}render();});
+
+  render();
+})();
+</script>
+</body>
+</html>

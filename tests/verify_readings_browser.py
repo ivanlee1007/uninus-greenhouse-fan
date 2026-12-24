@@ -87,14 +87,14 @@ with sync_playwright() as p:
     page.evaluate('()=>card.setConfig({...card.config,lock_readings_right:true})')
     page.wait_for_function('card.snapshot && !card.loading')
     # End on enabled mode; three real scheduled polls and 18 hass updates.
-    page.evaluate('''()=>{editor.remove();const s=card.shadowRoot;s.querySelector('.global').open=true;card.expanded=true;card.editThreshold('temperature_on',31);window.refs=[...s.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo input,.threshold-actions button,.global summary')];window.animations=[...s.querySelectorAll('.rotor')].map(n=>n.getAnimations()[0]);window.focus=s.querySelector('[data-save]');focus.focus();window.removals=0;window.disabledFlips=0;new MutationObserver(rs=>{for(const r of rs){if(r.type==='attributes'&&refs.includes(r.target))disabledFlips++;for(const n of r.removedNodes)if(refs.some(x=>n===x||n.contains?.(x)))removals++}}).observe(s,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});defer=true}''')
+    page.evaluate('''()=>{editor.remove();const s=card.shadowRoot;s.querySelector('.global').open=true;card.expanded=true;card.editThreshold('temperature_on',31);window.refs=[...s.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo .grip,.threshold-actions button,.global summary')];window.animations=[...s.querySelectorAll('.rotor')].map(n=>n.getAnimations()[0]);window.focus=s.querySelector('[data-save]');focus.focus();window.removals=0;window.disabledFlips=0;new MutationObserver(rs=>{for(const r of rs){if(r.type==='attributes'&&refs.includes(r.target))disabledFlips++;for(const n of r.removedNodes)if(refs.some(x=>n===x||n.contains?.(x)))removals++}}).observe(s,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});defer=true}''')
     cycles=[]
     for cycle in range(3):
         page.clock.run_for(5000);page.wait_for_function('queue.length===1')
         for tick in range(6):page.evaluate('''v=>{h.states['sensor.t1'].state=String(v);card.hass={...h}}''',27+tick/10)
         assert '27.5' in page.locator('uninus-greenhouse-fan-card').locator('.live-status').first.inner_text()
         page.evaluate('()=>queue.shift()(structuredClone(snap))');page.wait_for_function('!card.loading')
-        r=page.evaluate('''()=>({identity:[...card.shadowRoot.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo input,.threshold-actions button,.global summary')].every((n,i)=>n===refs[i]),animations:[...card.shadowRoot.querySelectorAll('.rotor')].every((n,i)=>n.getAnimations()[0]===animations[i]),focused:card.shadowRoot.activeElement===focus,removals,disabledFlips})''')
+        r=page.evaluate('''()=>({identity:[...card.shadowRoot.querySelectorAll('.fan-item,.rotor,.controls button,.mode-switch,.threshold-demo .grip,.threshold-actions button,.global summary')].every((n,i)=>n===refs[i]),animations:[...card.shadowRoot.querySelectorAll('.rotor')].every((n,i)=>n.getAnimations()[0]===animations[i]),focused:card.shadowRoot.activeElement===focus,removals,disabledFlips})''')
         assert r['identity'] and r['animations'] and r['focused'] and r['removals']==r['disabledFlips']==0,r
         cycles.append(r)
     writes=page.evaluate("calls.filter(x=>!x.type.endsWith('/get')&&!x.type.endsWith('/groups'))")
