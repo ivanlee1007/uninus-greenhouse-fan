@@ -155,6 +155,12 @@ test('threshold draft only, explicit atomic save, cancel, pending serialization'
   finish({...view,policy_revision:1,policy:{...view.policy,temperature_on:35}});await pending;
   assert.equal(el.thresholdDraft,null);assert.equal(el.snapshot.policy.temperature_on,35);
 });
+test('dragged threshold capsule stacks above the resting capsule', () => {
+  // Close values must never hide the number being adjusted: the capsule of the
+  // grip under the pointer (.live) paints above the resting capsule of the other grip.
+  assert.match(source,/\.gchip\{[^}]*z-index:4/);
+  assert.match(source,/\.gchip\.live\{[^}]*z-index:5/);
+});
 test('global mutation errors and late completions are scoped and cannot bypass pending gate', async () => {
   const {Card}=setup(),el=new Card();el.setConfig(config);let reject;
   const calls=[];el.hass=groupHass(groups,msg=>{calls.push(msg);return msg.type.endsWith('/set_control_mode')?new Promise((resolve,r)=>reject=r):snapshot()});await flush();
@@ -271,8 +277,8 @@ test('unregistered literal YAML output displays safely but cannot dispatch', asy
   assert.match(el.shadowRoot.innerHTML,/禁止控制/);await el.manual('fan.a','on');assert.equal(writes,0);
 });
 
-test('loaded custom elements expose readable 0.7.1 build marker', () => {
-  const {Card,Editor}=setup();assert.equal(Card.buildVersion,'0.7.1');assert.equal(Editor.buildVersion,'0.7.1');
+test('loaded custom elements expose readable 0.7.2 build marker', () => {
+  const {Card,Editor}=setup();assert.equal(Card.buildVersion,'0.7.2');assert.equal(Editor.buildVersion,'0.7.2');
 });
 test('subtitle text round trips editor config immediately and explicit empty hides legacy tagline', async () => {
   const {Card,Editor}=setup(),el=new Editor();el.setConfig(config);el.hass=groupHass();await flush();

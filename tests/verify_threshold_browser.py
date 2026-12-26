@@ -52,6 +52,16 @@ with sync_playwright() as p:
     assert host.locator('[data-chip="humidity:on"]').inner_text() == '93.4 啟動'
     assert host.locator('[data-chip="humidity:off"]').inner_text() == '81 停止'
     assert page.evaluate('()=>card.thresholdDraft') is None
+    # Drag stacking contract: while the pointer holds a grip, that grip's capsule
+    # paints above the other grip's capsule, so close values stay readable.
+    box_off = grip_off.bounding_box()
+    page.mouse.move(box_off['x']+box_off['width']/2, box_off['y']+box_off['height']/2)
+    page.mouse.down()
+    stacking = page.evaluate('''()=>{const s=card.shadowRoot,off=s.querySelector('[data-chip="temperature:off"]'),on=s.querySelector('[data-chip="temperature:on"]');return {live:off.classList.contains('live'),zOff:Number(getComputedStyle(off).zIndex),zOn:Number(getComputedStyle(on).zIndex)}}''')
+    assert stacking['live'] and stacking['zOff'] > stacking['zOn'], stacking
+    page.mouse.up()
+    assert page.evaluate('''()=>!card.shadowRoot.querySelector('[data-chip="temperature:off"]').classList.contains('live')''')
+    assert page.evaluate('()=>card.thresholdDraft') is None
     page.evaluate('()=>window.originalGrip=card.shadowRoot.querySelector("#temperature_on")')
     # Pointer remains on the same connected node across live hass and snapshot refresh.
     band = page.evaluate('''()=>{const b=card.shadowRoot.querySelector('[data-band="temperature"]').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}}''')
