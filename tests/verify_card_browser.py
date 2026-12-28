@@ -28,6 +28,16 @@ with sync_playwright() as p:
       window.card=document.createElement('uninus-greenhouse-fan-card');document.body.appendChild(card);card.style.display='block';card.style.width='720px';card.setConfig({type:'custom:uninus-greenhouse-fan-card',entry_id:'group-1',name:'排熱風扇控制',items:[1,2,3,4].map(i=>({fan_entity:'fan.f'+i,name:'第 '+i+' 區排熱風扇'})),layout:'auto',theme:'dark'});card.hass=fakeHass;
     }''')
     page.wait_for_function("document.querySelector('uninus-greenhouse-fan-card').snapshot?.revision===1")
+    # More-info shortcuts: fan visual and bound readings dispatch the canonical event; zero WS writes.
+    page.evaluate('''()=>{window.miEvents=[];document.addEventListener('hass-more-info',e=>miEvents.push({id:e.detail&&e.detail.entityId,bubbles:e.bubbles,composed:e.composed}));window.miWrites=()=>calls.filter(x=>!x.type.endsWith('/groups')&&!x.type.endsWith('/get')).length}''')
+    mi_before=page.evaluate('()=>miWrites()')
+    page.locator('uninus-greenhouse-fan-card').first.locator('.fan-item').nth(2).locator('.scene').click()
+    page.locator('uninus-greenhouse-fan-card').first.locator('.fan-item').first.locator('.live-line').first.click()
+    page.locator('uninus-greenhouse-fan-card').first.locator('.fan-item').first.locator('.live-line').nth(1).click()
+    assert page.evaluate('()=>miEvents')==[{'id':'fan.f3','bubbles':True,'composed':True},{'id':'sensor.t1','bubbles':True,'composed':True},{'id':'sensor.h1','bubbles':True,'composed':True}]
+    assert page.evaluate('()=>getComputedStyle(card.shadowRoot.querySelector(".fan-item .scene")).cursor')=='pointer'
+    assert page.evaluate('()=>getComputedStyle(card.shadowRoot.querySelector(".live-line")).cursor')=='pointer'
+    assert page.evaluate('()=>miWrites()')==mi_before
     # Computed styles, not class names: output feedback alone controls rotation/color.
     visual_checks=[]
     for theme in ('dark','light'):
@@ -343,8 +353,8 @@ with sync_playwright() as p:
             assert single['width']<single['grid']*.55 and single['overflow']<=1,single
             manual_matrix.append([theme,output,sensors])
     page.evaluate('()=>manualCard.remove()')
-    assert page.evaluate("()=>customElements.get('uninus-greenhouse-fan-card').buildVersion")=='0.7.2'
-    assert page.evaluate("()=>customElements.get('uninus-greenhouse-fan-card-editor').buildVersion")=='0.7.2'
+    assert page.evaluate("()=>customElements.get('uninus-greenhouse-fan-card').buildVersion")=='0.7.3'
+    assert page.evaluate("()=>customElements.get('uninus-greenhouse-fan-card-editor').buildVersion")=='0.7.3'
     (OUT/'runtime-state-matrix.json').write_text(json.dumps({'visual_checks':visual_checks,'fixed_geometry':fixed_geometry,'manual_matrix':manual_matrix,'errors':errors},ensure_ascii=False,indent=2),encoding='utf-8')
     assert not errors,errors
     browser.close()

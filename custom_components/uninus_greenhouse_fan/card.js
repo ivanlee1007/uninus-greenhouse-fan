@@ -1,4 +1,4 @@
-/* UNiNUS Greenhouse Fan 0.7.2 — Integration-owned devices; display-only editor. */
+/* UNiNUS Greenhouse Fan 0.7.3 — Integration-owned devices; display-only editor. */
 (() => {
   'use strict';
   const PREFIX = 'uninus_greenhouse_fan/';
@@ -91,9 +91,10 @@
     @container uninus-fan-card (max-width:370px){.layout-2 .live-line strong{padding-inline:1px}.layout-2 .live-line strong::before{margin-right:2px}}@container uninus-fan-card (max-width:330px){.layout-2:not(.readings-right) .live-status{grid-template-columns:1fr;gap:4px}}
     /* Hidden diagnostics must not leave readout borders touching controls. */
     .device-hero:has(+ .controls){margin-bottom:8px}
+    [data-more-info]{cursor:pointer}
     .controls button{display:inline-flex;align-items:center;justify-content:center;gap:6px}.controls .action-icon{width:16px;height:16px;flex:0 0 16px;vertical-align:middle}.controls button span{white-space:nowrap}
   </style>`;
-  const machine = `<div class="scene" aria-hidden="true"><div class="fan-machine"><div class="fan-wheel"><div class="rotor"><svg viewBox="0 0 100 100"><g><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z"/><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z" transform="rotate(90 50 50)"/><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z" transform="rotate(180 50 50)"/><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z" transform="rotate(270 50 50)"/></g></svg></div><div class="hub"></div></div></div></div>`;
+  const machine = sceneAttrs => `<div class="scene" aria-hidden="true"${sceneAttrs}><div class="fan-machine"><div class="fan-wheel"><div class="rotor"><svg viewBox="0 0 100 100"><g><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z"/><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z" transform="rotate(90 50 50)"/><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z" transform="rotate(180 50 50)"/><path d="M48 48 C15 50 9 23 28 13 C43 6 58 21 48 48Z" transform="rotate(270 50 50)"/></g></svg></div><div class="hub"></div></div></div></div>`;
 
   // Patch only changed attributes/text. Keyed live controls never detach on a
   // healthy snapshot: focus, pointer capture, and CSS animation stay owned.
@@ -116,7 +117,7 @@
   };
 
   class GroupClient extends HTMLElement {
-    static get buildVersion(){return '0.7.2'}
+    static get buildVersion(){return '0.7.3'}
     constructor() {
       super();this.groups=null;this.resolvedId='';this.epoch=0;this.request=0;this.loading=false;this.detached=false;this.error='';
     }
@@ -186,6 +187,8 @@
         const toggle=e.target.closest?.('button[data-control-mode]');
         if(toggle){e.preventDefault();e.stopPropagation();this.setControlMode(toggle.dataset.controlMode);return}
         const button=e.target.closest?.('button[data-mode]');if(button)this.manual(button.dataset.fan,button.dataset.mode);
+        const more=e.target.closest?.('[data-more-info]');
+        if(more){e.preventDefault();e.stopPropagation();this.openMoreInfo(more.getAttribute('data-more-info'))}
       });
     }
     groupMarkup() {
@@ -365,6 +368,10 @@
       } catch(error){if(current())this.error=errorText(error)}
       finally {if(current()){this.operation=null;this.busy='';this.render()}}
     }
+    openMoreInfo(entityId){
+      if(typeof entityId!=='string'||!entityId)return;
+      this.dispatchEvent(new CustomEvent('hass-more-info',{bubbles:true,composed:true,detail:{entityId}}));
+    }
     renderFan(slot,index=0) {
       const device=this.resolveDevice(slot),id=this.output(slot),fan=state(this.hass,id),binding=this.snapshot?.bindings?.[id],runtime=this.snapshot?.runtime?.[id];
       const unavailable=!validDevice(id) || !['on','off'].includes(fan?.state),bound=validId(binding?.temperature_entity,'sensor')&&validId(binding?.humidity_entity,'sensor');
@@ -375,9 +382,12 @@
       const diagnostic=!this.snapshot?'群組資料尚未就緒；請先處理控制群組提示（禁止控制）':!device?(slot.device_id?`已儲存裝置不存在（${slot.device_id}）；可能已刪除或不屬於此群組，請編輯卡片重新選擇已設定裝置（禁止控制）`:`此群組未設定此裝置（${id||'未選擇輸出'}）；請至整合設定新增，再編輯卡片選擇（禁止控制）`):unavailable && fan?.state!=='unknown'?(!validDevice(id)?`輸出設定無效（${id||'未設定'}）；請在整合設定修正`:!fan?`輸出實體不存在：${id}；請檢查實體是否停用、移除或已改名，並在整合設定修正`:`輸出 ${id} 回報狀態：${fan.state}；請檢查來源整合連線與實體狀態`):'';
       const reason=diagnostic||(mode==='manual'?'全域手動：維持輸出；請先切換全域自動再恢復自動':fan?.state==='unknown'?`輸出 ${id} 狀態未知，可明確手動下達開／關指令；自動暫停直到收到有效回報`:!bound?'未綁定感測來源 · 僅手動控制；恢復自動只解除保持，自動未啟用':bad?'感測讀值不可用 · 仍可手動控制':({unbound:'未綁定感測來源',sensor_unavailable:'感測讀值不可用',fan_unavailable:'裝置不可用',manual:'手動保持',resumed:'已恢復自動',waiting_duration:'條件計時中',threshold_not_met:'維持目前狀態',action_requested:'已下達自動控制',action_failed:'控制指令失敗'}[runtime?.reason]||runtime?.reason||'—'));
       const disabled=this.canManual(id,'on')?'':'disabled';
+      const fanInfo=validDevice(id)&&fan?` data-more-info="${escape(id)}"`:'';
+      const tempInfo=validId(binding?.temperature_entity,'sensor')&&state(this.hass,binding.temperature_entity)?` data-more-info="${escape(binding.temperature_entity)}"`:'';
+      const humInfo=validId(binding?.humidity_entity,'sensor')&&state(this.hass,binding.humidity_entity)?` data-more-info="${escape(binding.humidity_entity)}"`:'';
       const high=kind=>mode==='auto' && !!device && bound && Number.isFinite(this.snapshot?.policy?.[kind+'_on']) && reading(state(this.hass,binding[kind+'_entity']),kind)>this.snapshot.policy[kind+'_on'];
       const low=kind=>mode==='auto' && !!device && bound && Number.isFinite(this.snapshot?.policy?.[kind+'_off']) && reading(state(this.hass,binding[kind+'_entity']),kind)<this.snapshot.policy[kind+'_off'];
-      return `<article class="fan-item ${on?'running':'off'} ${bad?'error':''}" data-key="${escape(JSON.stringify([slot.device_id||slot.fan_entity,index]))}"><header class="device-title"><h3 title="${escape(label)}">${escape(label)}</h3><span class="badge">● ${unavailable?'未知':on?'已開啟':'已關閉'}</span></header><div class="device-hero">${machine}<div class="live-status"><div class="live-line ${temp==='—'?'unavailable':high('temperature')?'threshold-high':low('temperature')?'threshold-low':''}" title="${escape(binding?.temperature_entity||'')}"><span>目前溫度</span><strong>${temp}<small> °C</small></strong></div><div class="live-line ${hum==='—'?'unavailable':high('humidity')?'threshold-high':low('humidity')?'threshold-low':''}" title="${escape(binding?.humidity_entity||'')}"><span>目前濕度</span><strong>${hum}<small> %</small></strong></div></div></div>${this.config.show_device_details?`<div class="device-details"><div class="mode-row">控制模式 <b>${escape(modeLabel)}</b> · ${escape(runtime?.pending ? '條件計時中' : '開關回報')}</div><p class="reason" title="${escape(reason)}">${escape(reason)}${diagnostic?' · <a href="/config/integrations">設定 → 裝置與服務</a>':''}</p></div>`:''}<div class="controls"><button data-fan="${escape(id)}" data-mode="on" ${disabled} class="${mode==='on'?'selected':''}"><svg class="action-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7Z"/></svg><span>開啟</span></button><button data-fan="${escape(id)}" data-mode="off" ${disabled} class="${mode==='off'?'selected':''}"><svg class="action-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg><span>關閉</span></button>${this.snapshot?.control_mode!=='manual' && ['on','off'].includes(mode)?`<button class="resume" data-fan="${escape(id)}" data-mode="auto" ${this.canManual(id,'auto')?'':'disabled'} title="${mode==='manual'?'請先切換全域自動':'解除個別手動保持'}">恢復自動</button>`:''}</div></article>`;
+      return `<article class="fan-item ${on?'running':'off'} ${bad?'error':''}" data-key="${escape(JSON.stringify([slot.device_id||slot.fan_entity,index]))}"><header class="device-title"><h3 title="${escape(label)}">${escape(label)}</h3><span class="badge">● ${unavailable?'未知':on?'已開啟':'已關閉'}</span></header><div class="device-hero">${machine(fanInfo)}<div class="live-status"><div class="live-line ${temp==='—'?'unavailable':high('temperature')?'threshold-high':low('temperature')?'threshold-low':''}"${tempInfo} title="${escape(binding?.temperature_entity||'')}"><span>目前溫度</span><strong>${temp}<small> °C</small></strong></div><div class="live-line ${hum==='—'?'unavailable':high('humidity')?'threshold-high':low('humidity')?'threshold-low':''}"${humInfo} title="${escape(binding?.humidity_entity||'')}"><span>目前濕度</span><strong>${hum}<small> %</small></strong></div></div></div>${this.config.show_device_details?`<div class="device-details"><div class="mode-row">控制模式 <b>${escape(modeLabel)}</b> · ${escape(runtime?.pending ? '條件計時中' : '開關回報')}</div><p class="reason" title="${escape(reason)}">${escape(reason)}${diagnostic?' · <a href="/config/integrations">設定 → 裝置與服務</a>':''}</p></div>`:''}<div class="controls"><button data-fan="${escape(id)}" data-mode="on" ${disabled} class="${mode==='on'?'selected':''}"><svg class="action-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7Z"/></svg><span>開啟</span></button><button data-fan="${escape(id)}" data-mode="off" ${disabled} class="${mode==='off'?'selected':''}"><svg class="action-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="1"/></svg><span>關閉</span></button>${this.snapshot?.control_mode!=='manual' && ['on','off'].includes(mode)?`<button class="resume" data-fan="${escape(id)}" data-mode="auto" ${this.canManual(id,'auto')?'':'disabled'} title="${mode==='manual'?'請先切換全域自動':'解除個別手動保持'}">恢復自動</button>`:''}</div></article>`;
     }
     render() {
       if(!this.config)return;

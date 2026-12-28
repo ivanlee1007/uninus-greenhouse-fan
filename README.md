@@ -1,4 +1,8 @@
-# UNiNUS Greenhouse Fan 0.7.2
+# UNiNUS Greenhouse Fan 0.7.3
+
+## More-info shortcuts (0.7.3)
+
+Clicking a device's fan animation opens that output entity's native **more-info** dialog; clicking the temperature or humidity readout opens the corresponding bound sensor's dialog with its history chart. The card dispatches Home Assistant's canonical `hass-more-info` event (bubbling, shadow-DOM piercing, `detail.entityId`) and stops the click there. Shortcuts are display-only navigation: they never write helpers, policy, bindings or equipment. A readout whose bound sensor is absent from Home Assistant, or an output that is unconfigured or missing, renders no shortcut.
 
 ## Threshold gauges (0.7.0, replaces the approved-A sliders)
 
@@ -236,7 +240,7 @@ policy Save to atomically change four thresholds.
 
 ## Dashboard: display-only editor
 
-1. Add the **UNiNUS Greenhouse Fan** card. The integration serves/registers its bundled module in storage-resource mode. YAML-managed resources need `/uninus_greenhouse_fan/card.js?v=0.7.2` manually as a module.
+1. Add the **UNiNUS Greenhouse Fan** card. The integration serves/registers its bundled module in storage-resource mode. YAML-managed resources need `/uninus_greenhouse_fan/card.js?v=0.7.3` manually as a module.
 2. A unique loaded group resolves automatically. With several groups choose the friendly **control group** dropdown **in the card editor only**, then Save. The displayed runtime card never shows a group selector. Missing, multiple, unloaded and query-failed groups show noninteractive guidance to edit the card or open Settings; saved missing/unloaded references are never silently switched.
 3. Add display items and select from **only this group's configured devices**. Configured offline devices are included and marked offline. No arbitrary output picker is offered for device selection (the display-only subtitle picker below accepts any domain). If none exists, follow the integration settings link and Add device, then refresh.
 4. Set display names/order, card title and subtitle, theme and automatic/one/two-column layout. Dashboard **Save** persists only view settings. There are **no sensor fields, Apply, Discard, revision fields or backend writes** in this editor. Removing a display item neither deletes the device nor actuates it.

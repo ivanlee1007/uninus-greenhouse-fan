@@ -7,7 +7,7 @@ const source = fs.readFileSync(new URL('../www/uninus-greenhouse-fan-card.js', i
 function setup() {
   const registry = new Map();
   class Element {
-    constructor() { this.shadowRoot = {innerHTML:'', addEventListener() {}, querySelector() { return null; }}; }
+    constructor() { this.shadowRoot = {innerHTML:'', listeners:{}, addEventListener(type,fn){ (this.listeners[type] ||= []).push(fn); }, querySelector() { return null; }}; }
     attachShadow() { return this.shadowRoot; }
     dispatchEvent(e) { (this.events ||= []).push(e); return true; }
   }
@@ -31,6 +31,26 @@ test('fan action buttons use concise labels while manual mode labels stay explic
   html=el.renderFan(el.config.items[0]);
   assert.match(html,/<b>手動開啟<\/b>/);
   assert.match(html,/data-mode="auto"/);
+});
+test('fan hero and bound readings expose more-info targets and dispatch hass-more-info', async () => {
+  const {Card}=setup(),el=new Card();el.setConfig(config);el.hass=groupHass();await flush();
+  const html=el.renderFan(el.config.items[0]);
+  assert.match(html,/<div class="scene" aria-hidden="true" data-more-info="fan\.a">/);
+  assert.match(html,/ data-more-info="sensor\.t" title="sensor\.t"/);
+  assert.match(html,/ data-more-info="sensor\.h" title="sensor\.h"/);
+  const unbound=el.renderFan({fan_entity:'fan.b',name:'Back'});
+  assert.match(unbound,/<div class="scene" aria-hidden="true" data-more-info="fan\.b">/);
+  assert.equal((unbound.match(/data-more-info="/g)||[]).length,1);
+  const noTemp={...states};delete noTemp['sensor.t'];
+  const lost=new Card();lost.setConfig(config);lost.hass={states:noTemp,callWS:groupHass().callWS};await flush();
+  const lostHtml=lost.renderFan(lost.config.items[0]);
+  assert.doesNotMatch(lostHtml,/data-more-info="sensor\.t"/);
+  assert.match(lostHtml,/data-more-info="sensor\.h"/);
+  const click=el.shadowRoot.listeners.click.at(-1);
+  const fire=id=>click({target:{closest:sel=>sel==='[data-more-info]'?{getAttribute:()=>id}:null},preventDefault(){},stopPropagation(){}});
+  fire('sensor.t');fire('');
+  assert.deepEqual(el.events.map(e=>[e.type,e.detail.entityId,e.bubbles,e.composed]),[['hass-more-info','sensor.t',true,true]]);
+  el.openMoreInfo(null);assert.equal(el.events.length,1);
 });
 test('global device details option is a typed display-only boolean with legacy default', async () => {
   const {Card,Editor}=setup();
@@ -277,8 +297,8 @@ test('unregistered literal YAML output displays safely but cannot dispatch', asy
   assert.match(el.shadowRoot.innerHTML,/禁止控制/);await el.manual('fan.a','on');assert.equal(writes,0);
 });
 
-test('loaded custom elements expose readable 0.7.2 build marker', () => {
-  const {Card,Editor}=setup();assert.equal(Card.buildVersion,'0.7.2');assert.equal(Editor.buildVersion,'0.7.2');
+test('loaded custom elements expose readable 0.7.3 build marker', () => {
+  const {Card,Editor}=setup();assert.equal(Card.buildVersion,'0.7.3');assert.equal(Editor.buildVersion,'0.7.3');
 });
 test('subtitle text round trips editor config immediately and explicit empty hides legacy tagline', async () => {
   const {Card,Editor}=setup(),el=new Editor();el.setConfig(config);el.hass=groupHass();await flush();
